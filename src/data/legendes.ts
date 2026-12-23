@@ -10,7 +10,7 @@ export const LEGENDES: Effect[][] = [
   [{ kind: 'shipRange', value: 0.15 }], // 5 le navire dans la colline
   [{ kind: 'fogRadius', value: 2 }], // 6 la tour sans porte
   [{ kind: 'raidChance', value: -0.12 }], // 7 le pacte des sept bergers
-  [{ kind: 'goldMult', source: 'routes', value: 0.25 }], // 8 le pont du passeur
+  [{ kind: 'marchSpeed', value: 0.1 }], // 8 le pont du passeur
   [{ kind: 'prodMult', target: 'rucher', value: 0.5 }], // 9 l'abbaye aux abeilles
   [{ kind: 'healSpeed', value: 0.25 }], // 10 la fontaine des blessés
   [{ kind: 'costMult', target: 'soumission', value: -0.08 }], // 11 le traité de pierre

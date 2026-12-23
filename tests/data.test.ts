@@ -82,6 +82,10 @@ describe('bâtiments', () => {
     for (const b of buildings) for (const f of b.consumes) expect(resources[f.res]!.unlockRank, `${b.id} / ${RES_KEYS[f.res]}`).toBeLessThanOrEqual(b.unlockRank);
   });
 
+  it('fige le niveau maximal des bâtiments à tables ou uniques', () => {
+    expect(buildings.filter((b) => b.fixedMaxLevel).map((b) => b.id).sort()).toEqual(['camp', 'chateau', 'forge-celeste', 'porte', 'rempart', 'tour-rempart']);
+  });
+
   it('impose les règles du mandat', () => {
     expect(bat('chateau')).toMatchObject({ limit: 1, maxLevel: 3, military: 'camp' });
     expect(bat('forge-celeste')).toMatchObject({ limit: 1, needsUnlock: true });
@@ -252,7 +256,8 @@ describe('rangs', () => {
       // La Population exigée permet au moins les cases exigées : jamais de blocage.
       expect(q.population.tilesBase + q.population.tilesPerPop * ranks[i]!.needPopulation, `rang ${i}`).toBeGreaterThanOrEqual(ranks[i]!.needTiles);
     }
-    expect(ranks[5]!.needCapitalShare).toBe(0);
+    // Avec une seule capitale, toute part > 0 fermerait du contenu jusqu'au couronnement.
+    expect(ranks.every((r) => r.needCapitalShare === 0)).toBe(true);
   });
 });
 
@@ -299,8 +304,8 @@ describe('armée et bateaux', () => {
       return total ? dps * pv : 0;
     };
     const camp = (tier: number) => q.siteGarrison.camp.mix.map((m) => m * q.siteGarrison.camp.base * tier ** q.siteGarrison.camp.pow);
-    expect(force([20, 0, 10, 0, 0, 0], 1)).toBeGreaterThan(2 * force(camp(1), 2));
-    expect(force([20, 0, 10, 0, 0, 0], 1)).toBeLessThan(force(camp(3), 1));
+    expect(force([20, 0, 10, 0, 0, 0], 1)).toBeGreaterThan(2 * force(camp(1), q.siteWeaponTier[0]!));
+    expect(force([20, 0, 10, 0, 0, 0], 1)).toBeLessThan(force(camp(3), q.siteWeaponTier[2]!));
     // Leur entretien tient dans un atelier et une boulangerie de niveau 1.
     expect(0.3 * q.weaponTiers[0]!.upkeep[0]!.perMin).toBeLessThan(bat('atelier-bois').produces[0]!.perMin);
     expect(0.3 * units.lancier.upkeep[0]!.perMin).toBeLessThan(bat('boulangerie').produces[0]!.perMin);
@@ -317,6 +322,14 @@ describe('armée et bateaux', () => {
     }
     for (const l of [q.wallSlotsLevelMult, q.wallRaidReduction, q.wallAutoTier, q.wallAuthority.chateau, q.wallAuthority.village, q.wallBattle.pv, q.wallBattle.porteeArchers, q.wallBattle.protection]) expect(l.length).toBe(3);
     expect(q.flowBonuses.some((f) => f.res === Res.ArmesBois && f.apply === 'garnison')).toBe(true);
+  });
+
+  it('arme les lieux gardés du bois au Damas, jamais en céleste', () => {
+    expect(q.siteWeaponTier.length).toBe(10);
+    expect(q.siteWeaponTier[0]).toBe(1);
+    expect(q.siteWeaponTier[9]).toBe(6);
+    for (let i = 1; i < 10; i++) expect(q.siteWeaponTier[i]!).toBeGreaterThanOrEqual(q.siteWeaponTier[i - 1]!);
+    expect(q.siteWallsTierPow).toBeGreaterThan(0);
   });
 
   it('a 24 objets de héros ou plus, sur 4 emplacements et 4 raretés', () => {
@@ -349,6 +362,16 @@ describe('équilibrage', () => {
   it('n’exige aux paliers de région que des débits produits partout, de plus en plus loin', () => {
     for (let i = 1; i < q.regionGates.length; i++) expect(q.regionGates[i]!.minDist).toBeGreaterThan(q.regionGates[i - 1]!.minDist);
     for (const g of q.regionGates) for (const n of g.needs) expect(resources[n.res]!.unlockRank).toBeLessThanOrEqual(4);
+  });
+
+  it('ne rend pas rentable de paver toutes les cases', () => {
+    // Au pire : tous les rabais et tous les bonus d'or des routes à la fois.
+    const somme = (f: (e: Effect) => boolean) => tousLesEffets.reduce((t, e) => t + (f(e) && 'value' in e ? e.value : 0), 0);
+    const rabais = 1 + somme((e) => e.kind === 'costMult' && e.target === 'routes');
+    const chevaux = q.flowBonuses.find((x) => x.apply === 'routes')!.max;
+    const bonus = 1 + chevaux + somme((e) => e.kind === 'goldMult' && (e.source === 'routes' || e.source === 'tout'));
+    for (const r of q.roadLevels) expect((q.roadCost[Terrain.Plaine]! * r.costMult * rabais) / (q.roadGoldPerMinPerTile * r.goldMult * bonus), r.key).toBeGreaterThan(90);
+    expect(q.brushBase).toBeGreaterThanOrEqual(1);
   });
 
   it('a 3 niveaux de route croissants', () => {

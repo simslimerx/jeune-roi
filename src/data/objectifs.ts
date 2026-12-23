@@ -55,7 +55,7 @@ export const OBJECTIFS: ObjectiveDef[] = [
   o('premiere-taverne', 900, bat('taverne')),
   o('cuir', 900, debit(Res.Cuir, 16)),
   o('premier-camp-militaire', 900, { kind: 'camps', count: 1 }),
-  o('ceinture-du-chateau', 1000, bat('rempart', 36)),
+  o('fermer-une-enceinte', 1000, { kind: 'enceinte', closed: 1 }),
   o('planches-libres', 1000, debit(Res.Planches, 60)),
   o('trois-villages', 1500, { kind: 'villages', count: 3 }),
   o('premiere-legende', 2000, lieu('legende', 1)),
@@ -104,7 +104,7 @@ export const OBJECTIFS: ObjectiveDef[] = [
   o('trente-cinq-recettes', 400_000, { kind: 'recipes', count: 35 }),
   o('huit-legendes', 400_000, lieu('legende', 8)),
   o('rang-couronne', 800_000, { kind: 'rank', rank: 6 }),
-  // Couronne. Le moteur doit borner les nombres de lieux à ce que la partie contient.
+  // Couronne. Le moteur borne les nombres de lieux à ce que la partie contient.
   o('premier-cratere', 600_000, lieu('cratere', 1)),
   o('cent-mille-cases', 1_000_000, cases(100_000)),
   o('armes-celestes', 1_500_000, { kind: 'weaponTier', tier: 7 }),

@@ -122,13 +122,13 @@ const COMMERCE: Noeud[][] = [
     n('bourse', 6, 2_200_000, or('tout', 0.2)),
   ],
   [ // routes
-    n('chemins', 0, 120, cout('routes', -0.2)),
-    n('peages', 1, 600, or('routes', 0.4)),
+    n('chemins', 0, 120, cout('routes', -0.15)),
+    n('peages', 1, 600, [or('routes', 0.5), or('villages', 0.08)]),
     n('route-pierre', 2, 2400, ouvre('f:route-pierre')),
-    n('ponts', 2, 3600, cout('routes', -0.2)),
-    n('relais', 3, 13_000, or('routes', 0.5)),
-    n('messagers', 4, 70_000, [or('routes', 0.5), or('villages', 0.1)]),
-    n('voies-royales', 5, 320_000, [ouvre('f:voie-royale'), or('routes', 0.5)]),
+    n('ponts', 2, 3600, cout('routes', -0.15)),
+    n('relais', 3, 13_000, [e('marchSpeed', 0.15), or('villages', 0.08)]),
+    n('messagers', 4, 70_000, [e('marchSpeed', 0.15), or('villages', 0.15)]),
+    n('voies-royales', 5, 320_000, [ouvre('f:voie-royale'), or('villages', 0.1)]),
   ],
   [ // mer et ports
     n('port', 1, 500, ouvre('b:port')),
@@ -255,9 +255,9 @@ const ARMEE: Noeud[][] = [
   ],
   [ // remparts
     n('mur-pierre', 2, 2500, ouvre('f:mur-pierre')),
-    n('corvees', 3, 10_000, entretien('rempart', -0.3)),
+    n('corvees', 3, 10_000, [entretien('rempart', -0.3), e('wallSlots', 0.25)]),
     n('muraille', 4, 50_000, ouvre('f:muraille')),
-    n('machicoulis', 5, 280_000, [unite('archer', 'portee', 0.15), unite('archer', 'armure', 2)]),
+    n('machicoulis', 5, 280_000, [e('wallHp', 0.4), e('wallSlots', 0.25)]),
   ],
 ];
 

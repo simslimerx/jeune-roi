@@ -52,10 +52,12 @@ export const EQUILIBRAGE: BalanceConfig = {
   ],
   tileTaxPerMin: [0, 0.16, 0.12, 0.1, 0.2, 0.2, 0.16, 0.14, 0.1, 0.06, 0.16],
   fogRadius: 7,
+  brushBase: 3,
 
   //          Mer Côte Lac Riv. Plaine Prairie Forêt Colline Mont. Marais Fleuve
   roadCost: [Infinity, 12, 90, 50, 10, 10, 14, 20, 45, 30, 160],
-  roadGoldPerMinPerTile: 0.15,
+  // Péage symbolique : une route vaut par ce qu'elle relie, paver tout le royaume ne rapporte rien.
+  roadGoldPerMinPerTile: 0.01,
   roadLevels: [
     { key: 'chemin', costMult: 1, prodBonus: 0.1, marchBonus: 0.25, goldMult: 1, unlock: null },
     { key: 'pierre', costMult: 4, prodBonus: 0.2, marchBonus: 0.6, goldMult: 2, unlock: 'f:route-pierre' },
@@ -123,6 +125,11 @@ export const EQUILIBRAGE: BalanceConfig = {
     raid: { base: 8, pow: 1.5, mix: [0.4, 0.1, 0.2, 0, 0.3, 0], walls: 0 },
   },
 
+  // Bois aux tiers 1-2, fer 3-4, cuir 5-6, acier 7-8, argent 9, Damas 10. Jamais céleste.
+  siteWeaponTier: [1, 1, 2, 2, 3, 3, 4, 4, 5, 6],
+  // Murs : fort de tier 8, 15 800 PV ; capitale de tier 10, 56 800 (~45 s pour 20 engins).
+  siteWallsTierPow: 0.8,
+
   // Coût = base × tier ^ bribeTierPow. Capitale de tier 7 : environ 2,5 millions.
   bribeCost: { camp: 2500, fort: 15_000, capitale: 50_000 },
   bribeTierPow: 2,
@@ -144,6 +151,7 @@ export const EQUILIBRAGE: BalanceConfig = {
     { res: Res.Bijoux, apply: 'autorite', perUnit: 5, max: 1500 },
     { res: Res.Vin, apply: 'villes', perUnit: 0.004, max: 0.8 },
     { res: Res.Chevaux, apply: 'routes', perUnit: 0.01, max: 1 },
+    { res: Res.Chevaux, apply: 'or', perUnit: 5, max: 3000 }, // roulage : le péage seul ne suffirait pas
     { res: Res.ArmesBois, apply: 'garnison', perUnit: 0.01, max: 0.35 },
   ],
 

@@ -54,6 +54,7 @@ function b(id: string, category: BuildingCategory, unlockRank: Rank, cost: numbe
     needsUnlock: false,
     levelCostMult: 2,
     maxLevel: 3,
+    fixedMaxLevel: false,
     countCostStep: 0.05,
     terrains: SOL,
     deposit: Deposit.Aucun,
@@ -106,14 +107,14 @@ function mur(id: string, wall: 'mur' | 'porte' | 'tour', k: number, garrisonSlot
   ];
   return b(id, 'militaire', 1, levelDefs[0]!.cost, ['rempart', 'militaire'], {
     // La petite rivière est permise (grille d'eau), sinon elle ouvrirait toute enceinte.
-    terrains: [...TERRE, T.Riviere], consumes: levelDefs[0]!.consumes, countCostStep: 0, wall, garrisonSlots, levelDefs,
+    terrains: [...TERRE, T.Riviere], consumes: levelDefs[0]!.consumes, countCostStep: 0, fixedMaxLevel: true, wall, garrisonSlots, levelDefs,
   });
 }
 
 const LISTE: Omit<BuildingDef, 'type'>[] = [
   // ── Royaux ──
   b('chateau', 'royal', 0, 400, ['royal'], {
-    terrains: TERRE, levelCostMult: 8, maxLevel: 3, goldPerMin: 60, authorityRadius: 12, authorityScore: 20, guardRadius: 12, limit: 1, military: 'camp',
+    terrains: TERRE, levelCostMult: 8, maxLevel: 3, fixedMaxLevel: true, goldPerMin: 60, authorityRadius: 12, authorityScore: 20, guardRadius: 12, limit: 1, military: 'camp',
   }),
   b('tour', 'royal', 0, 110, ['royal'], {
     terrains: TERRE, consumes: f([Res.Pierre, 3]), authorityRadius: 7, authorityScore: 10, guardRadius: 6, countCostStep: 0.12, levelCostMult: 2.2,
@@ -241,7 +242,7 @@ const LISTE: Omit<BuildingDef, 'type'>[] = [
   }),
   // Bâtiment unique : ne produit rien, il réserve les métaux des armes de niveau 7.
   b('forge-celeste', 'transformation', 6, 1_500_000, ['forge', 'celeste'], {
-    needsUnlock: true, consumes: f([Res.Celeste, 2], [Res.Damas, 10]), limit: 1, maxLevel: 1, authorityRadius: 15, authorityScore: 500,
+    needsUnlock: true, consumes: f([Res.Celeste, 2], [Res.Damas, 10]), limit: 1, maxLevel: 1, fixedMaxLevel: true, authorityRadius: 15, authorityScore: 500,
   }),
 
   // ── Commerce : des débits contre de l'or ──
@@ -279,7 +280,7 @@ const LISTE: Omit<BuildingDef, 'type'>[] = [
   // Le château compte aussi comme camp. Garnisons, places, rayon, Autorité et murs
   // de chaque niveau : BalanceConfig.campLevels et castleLevels.
   b('camp', 'militaire', 1, 600, ['militaire', 'camp'], {
-    military: 'camp', terrains: TERRE, consumes: f([Res.Planches, 4], [Res.Pierre, 4]), levelCostMult: 7, countCostStep: 0.1,
+    military: 'camp', fixedMaxLevel: true, terrains: TERRE, consumes: f([Res.Planches, 4], [Res.Pierre, 4]), levelCostMult: 7, countCostStep: 0.1,
     authorityRadius: 6, authorityScore: 10, guardRadius: 10,
   }),
   b('caserne', 'militaire', 1, 220, ['militaire', 'formation'], {

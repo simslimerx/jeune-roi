@@ -1,8 +1,9 @@
 /**
  * Les 7 rangs. Conditions en villages volontairement basses (le moteur les
- * plafonne à 60 % des villages de la carte). Seul le dernier rang exige des
- * capitales : avec une seule capitale, on atteint ainsi « Royaume » (acier de
- * Damas compris) avant de devoir la prendre.
+ * plafonne à 60 % des villages de la carte). Aucun rang n'exige de capitale : une
+ * part, même petite, vaut 1 dès qu'il n'y a qu'une capitale, et fermerait alors
+ * le fer céleste jusqu'au couronnement. Tout le contenu reste donc accessible
+ * avant, quel que soit le nombre de capitales choisi.
  */
 import type { RankDef } from '../contracts';
 
@@ -20,5 +21,5 @@ export const RANGS: RankDef[] = [
   { rank: 3, key: 'comte', needAuthority: 300, needPopulation: 500, needTiles: 1200, needVillages: 3, needCapitalShare: 0, effects: [{ kind: 'goldFlat', value: 300 }, { kind: 'campCapacity', value: 0.1 }] },
   { rank: 4, key: 'duche', needAuthority: 1000, needPopulation: 1400, needTiles: 5000, needVillages: 7, needCapitalShare: 0, effects: [{ kind: 'goldMult', source: 'tout', value: 0.05 }, { kind: 'authorityRadius', value: 2 }] },
   { rank: 5, key: 'royaume', needAuthority: 3500, needPopulation: 3500, needTiles: 18_000, needVillages: 15, needCapitalShare: 0, effects: [{ kind: 'goldMult', source: 'tout', value: 0.1 }, { kind: 'healSpeed', value: 0.25 }] },
-  { rank: 6, key: 'couronne', needAuthority: 10_000, needPopulation: 8000, needTiles: 45_000, needVillages: 28, needCapitalShare: 0.5, effects: [{ kind: 'goldMult', source: 'tout', value: 0.15 }, { kind: 'costMult', target: 'cases', value: -0.1 }] },
+  { rank: 6, key: 'couronne', needAuthority: 10_000, needPopulation: 8000, needTiles: 45_000, needVillages: 28, needCapitalShare: 0, effects: [{ kind: 'goldMult', source: 'tout', value: 0.15 }, { kind: 'costMult', target: 'cases', value: -0.1 }] },
 ];
