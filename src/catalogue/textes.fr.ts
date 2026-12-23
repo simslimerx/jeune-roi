@@ -81,7 +81,8 @@ export const T = {
   unique: 'Un seul par royaume',
   limiteVal: (n: number) => `${n} au plus`,
   niveaux: 'Niveaux',
-  niveauxVal: (base: number, max: number) => (max > base ? `${base}, et jusqu’à ${max} par la recherche` : String(base)),
+  niveauxRecherche: (de: number, a: number) => (a === de ? `Niveau ${de}` : a === de + 1 ? `Niveaux ${de} et ${a}` : `Niveaux ${de} à ${a}`),
+  parRecherche: (noms: string[]) => `Par la recherche ${noms.join(', puis ')}`,
   categorie: 'Famille',
   nature: 'Nature',
   brute: 'Ressource brute',
@@ -147,6 +148,9 @@ export const T = {
   gisementsPossibles: 'Gisements exploitables ici',
   prixDistance: 'Le prix monte avec la distance au château et baisse avec l’Autorité.',
   exploitePar: 'Exploité par',
+  ouTrouver: 'Où le trouver',
+  aussiIles: 'Aussi sur quelques îles, tous terrains confondus.',
+  seulementCratere: 'Seulement au fond des cratères de météorite.',
   gisementDesc: 'Une richesse du sous-sol, marquée sur la carte. Elle ne s’épuise jamais.',
 
   // Villages

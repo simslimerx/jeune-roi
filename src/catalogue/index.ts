@@ -302,12 +302,13 @@ export function mountCatalogue(container: HTMLElement, opts: OptionsCatalogue = 
     function montrer(i: number): void {
       const n = l[i]!;
       choix.forEach((b, j) => { b.classList.toggle('cat-actif', i === j); b.setAttribute('aria-pressed', String(i === j)); });
+      if (barre.scrollWidth > barre.clientWidth) barre.scrollTo({ left: choix[i]!.offsetLeft - (barre.clientWidth - choix[i]!.offsetWidth) / 2, behavior: 'smooth' });
       detail.replaceChildren(
         ...(n.desc ? [h('p', 'cat-niveau-desc', n.desc)] : []), ...[faits(n.faits)].filter((x) => x !== false),
         ...n.flux.map((x) => bloc({ titre: x.titre, liens: x.liens, lignes: [] })));
     }
-    montrer(0);
     const barre = h('div', 'cat-niveaux', ...choix);
+    montrer(0);
     barre.setAttribute('role', 'group');
     barre.setAttribute('aria-label', T.choisirNiveau);
     return h('div', '', l.length > 1 ? barre : galerie([{ visuel: l[0]!.visuel, legende: '' }], l[0]!.nom), detail);

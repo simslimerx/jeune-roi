@@ -3,8 +3,8 @@
  * entre elles. Fonctions pures, sans DOM ni images (seulement des clés d'ART).
  * Rien n'est recopié : une donnée ajoutée dans src/data apparaît toute seule.
  */
-import { DEPOSIT_COUNT, NAVIGABLE, RES_CATEGORIES, TERRAIN_COUNT, UNIT_IDS, SHIP_IDS, WORLD_CONFIG_LIMITS, Deposit } from '../contracts';
-import type { BuildingDef, Flow, GameData, Rank, RecipeDef, Res, ResearchDef, Terrain, UnitId } from '../contracts';
+import { DEPOSIT_COUNT, NAVIGABLE, RES_CATEGORIES, TERRAIN_COUNT, UNIT_IDS, SHIP_IDS, WORLD_CONFIG_LIMITS, Deposit, Terrain } from '../contracts';
+import type { BuildingDef, Flow, GameData, Rank, RecipeDef, Res, ResearchDef, UnitId } from '../contracts';
 import {
   DATA, nomBranche, nomCategorie, nomCategorieBatiment, nomGisement, nomNiveauVillage, nomRessource, texteBateau, texteBatiment, texteEffetSpecial, texteMode,
   texteNiveauArmes, texteNiveauCamp, texteNiveauRempart, texteRang, texteRecette, texteRecherche, texteRessource, texteRoute, texteTerrain, texteUnite,
@@ -15,7 +15,7 @@ export type SectionId = 'ressources' | 'batiments' | 'terrains' | 'villages' | '
 export const SECTIONS: SectionId[] = ['ressources', 'batiments', 'terrains', 'villages', 'routes', 'bateaux', 'armee', 'recettes', 'rangs', 'lieux'];
 
 /** Image d'une fiche. `pile` : dessins superposés ; `rangee` : côte à côte ; `signe` : médaillon de texte, sans dessin. */
-export type Visuel = { genre: 'pile' | 'rangee'; cles: string[] } | { genre: 'signe'; texte: string };
+export type Visuel = { genre: 'pile' | 'rangee'; cles: string[]; /** Sol peint sous le dessin, dans les grandes vignettes. */ fond?: string } | { genre: 'signe'; texte: string };
 export interface Vue { visuel: Visuel; legende: string }
 /** Lien vers une fiche (`vers` = son id) ; `vers` null pour ce qui n'en a pas (l'or). */
 export interface Lien { vers: string | null; visuel: Visuel; nom: string; detail: string }
@@ -59,8 +59,25 @@ const rangee = (cles: string[]): Visuel => ({ genre: 'rangee', cles });
 const cleRes = (d: GameData, r: Res): string => `i.${d.resources[r]!.key}`;
 const max = (...l: number[]): Rank => Math.max(...l) as Rank;
 const bloc = (titre: string, liens: Lien[], lignes: string[] = []): Bloc => ({ titre, liens, lignes });
-/** Images affichées par bâtiment : les 3 stades de structure. */
-const STADES = 3;
+/** Images affichées par bâtiment, au plus. */
+const STADES = 5;
+
+/**
+ * Terrains où un gisement se trouve vraiment, pour ceux que leur mine accepte partout
+ * (le terrain du bâtiment ne dit alors rien). src/data n'a pas cette table et le
+ * générateur garde la sienne privée : tests/catalogue.test.ts compare celle-ci à un
+ * monde généré. Fer céleste : aucun terrain, seulement les cratères.
+ */
+const TERRAINS_GISEMENT: Partial<Record<Deposit, Terrain[]>> = {
+  [Deposit.Argile]: [Terrain.Plaine, Terrain.Prairie, Terrain.Marais],
+  [Deposit.Sel]: [Terrain.Cote, Terrain.Plaine, Terrain.Colline],
+  [Deposit.Diamants]: [Terrain.Montagne],
+  [Deposit.Gemmes]: [Terrain.Colline, Terrain.Montagne],
+  [Deposit.Celeste]: [],
+};
+export function terrainsGisement(g: Deposit, d: GameData = DATA): Terrain[] {
+  return TERRAINS_GISEMENT[g] ?? [...new Set(d.buildings.filter((b) => b.deposit === g).flatMap((b) => b.terrains))].sort((a, z) => a - z);
+}
 
 /** Seuils de lecture du tableau des forces (UnitDef.versus). */
 const FORT = 1.3;
@@ -77,8 +94,8 @@ export function construireCatalogue(opts: { discoveredRecipes?: readonly string[
   /** Rang qui ouvre une clé d'unlock (par une recherche ou par le rang lui-même). */
   const rangUnlock = (quoi: string | null): number =>
     quoi ? recherchePour(quoi)?.rank ?? d.ranks.find((r) => r.effects.some((e) => e.kind === 'unlock' && e.what === quoi))?.rank ?? 0 : 0;
-  const faitsRecherche = (quoi: string | null): Fait[] => {
-    const r = recherchePour(quoi);
+  const faitsRecherche = (quoi: string | null): Fait[] => faitsDe(recherchePour(quoi));
+  const faitsDe = (r: ResearchDef | undefined): Fait[] => {
     return r ? [{ label: T.recherche, valeur: `${texteRecherche(r.id).nom} (${T.rechercheDetail(nomBranche(r.branch), texteRang(r.rank).nom, nombre(r.cost))})`, icone: `i.${r.branch}` }] : [];
   };
   const rangBatiment = (b: BuildingDef): Rank => max(b.unlockRank, b.needsUnlock ? rangUnlock(`b:${b.id}`) : 0);
@@ -93,6 +110,9 @@ export function construireCatalogue(opts: { discoveredRecipes?: readonly string[
     if (b.wall === 'tour') return pile(`w.${n}.10`, `w.${n}.tour`);
     return pile(n === 1 ? `b.${b.id}` : `b.${b.id}@${n}`);
   };
+  /** Sol de la vignette : celui du bâtiment s'il a le sien, sinon une prairie. */
+  const surSol = (v: Visuel, terrains: Terrain[] = [Terrain.Prairie]): Visuel =>
+    v.genre === 'signe' ? v : { ...v, fond: `g.${terrains.includes(Terrain.Prairie) ? Terrain.Prairie : terrains[0] ?? Terrain.Prairie}.0` };
   const lBat = (b: BuildingDef, detail = ''): Lien => ({ vers: `b/${b.id}`, visuel: vignetteBat(b), nom: texteBatiment(b.id).nom, detail });
   const idTerrain = (t: Terrain): string => `t/${slug(texteTerrain(t).nom)}`;
   const lTerrain = (t: Terrain, detail = ''): Lien => ({ vers: idTerrain(t), visuel: pile(`t.${t}.0`), nom: texteTerrain(t).nom, detail });
@@ -181,7 +201,12 @@ export function construireCatalogue(opts: { discoveredRecipes?: readonly string[
   }
 
   // ═════════ Bâtiments ═════════
-  const niveauxEnPlus = d.research.flatMap((r) => r.effects).reduce((s, e) => s + (e.kind === 'buildingMaxLevel' ? e.value : 0), 0);
+  // Une entrée par niveau gagné, dans l'ordre où les recherches s'achètent.
+  const niveauxEnPlus: ResearchDef[] = [...d.research].sort((a, b) => a.rank - b.rank || a.cost - b.cost)
+    .flatMap((r) => r.effects.flatMap((e) => (e.kind === 'buildingMaxLevel' ? Array<ResearchDef>(e.value).fill(r) : [])));
+  /** Terrains utiles : une mine qui exige son gisement ne se bâtit que là où il se trouve. */
+  const terrainsDe = (b: BuildingDef): Terrain[] =>
+    b.deposit !== Deposit.Aucun && !b.depositOptional ? b.terrains.filter((t) => terrainsGisement(b.deposit, d).includes(t)) : b.terrains;
   const voisinsDe = (b: BuildingDef): BuildingDef[] => (b.adjacency ? d.buildings.filter((v) => v.tags.some((t) => b.adjacency!.tags.includes(t))) : []);
   const lienGisement = (b: BuildingDef): string => (b.depositOptional ? T.bonusGisement(signe(b.depositBonus)) : T.exige);
   const primeRoute = `${signe(q.roadLevels[0]!.prodBonus)} à ${signe(q.roadLevels.at(-1)!.prodBonus)}`;
@@ -198,6 +223,7 @@ export function construireCatalogue(opts: { discoveredRecipes?: readonly string[
     const faits: Fait[] = [
       chateau && n === 1 ? { label: T.cout, valeur: T.offert } : { label: n === 1 ? T.cout : T.coutAmelioration, valeur: T.orVal(nombre(cout)), icone: 'i.or' },
       ...(mur ? faitsRecherche(mur.unlock) : []),
+      ...(n > b.maxLevel ? faitsDe(niveauxEnPlus[n - b.maxLevel - 1]) : []),
     ];
     if (pop) faits.push({ label: T.population, valeur: `+${nombre(pop)}`, icone: 'i.population' });
     if (score) faits.push({ label: T.autorite, valeur: T.autoriteVal(nombre(score), nombre(b.authorityRadius)), icone: 'i.autorite' });
@@ -219,7 +245,7 @@ export function construireCatalogue(opts: { discoveredRecipes?: readonly string[
     const nomMode = (cle: string): string => (b.modes.length ? ` · ${T.autreMode(texteMode(cle).nom)}` : '');
     ajouterFlux(mur ? mur.consumes : b.consumes, b.produces, b.goldPerMin, nomMode(''));
     for (const m of b.modes) ajouterFlux(m.consumes, m.produces, 0, nomMode(m.key));
-    return { nom: texte.nom, desc: texte.desc, visuel: vignetteBat(b, n), faits, flux };
+    return { nom: texte.nom, desc: texte.desc, visuel: surSol(vignetteBat(b, n), b.terrains), faits, flux };
   };
 
   const categoriesBat = [...new Set(d.buildings.map((b) => b.category))];
@@ -227,20 +253,24 @@ export function construireCatalogue(opts: { discoveredRecipes?: readonly string[
     const t = texteBatiment(b.id);
     const produits = [...new Set(tousFlux(b).flatMap((f) => f.produces.map((p) => p.res)))];
     const adj = b.adjacency;
-    const plafond = b.fixedMaxLevel ? b.maxLevel : b.maxLevel + niveauxEnPlus;
+    const gagnes = b.fixedMaxLevel ? [] : niveauxEnPlus;
+    const plafond = b.maxLevel + gagnes.length;
     ajoute({
-      id: `b/${b.id}`, section: 'batiments', categorie: b.category, nom: t.nom, desc: t.desc, rang: rangBatiment(b), vignette: vignetteBat(b),
-      niveaux: Array.from({ length: Math.min(STADES, b.maxLevel) }, (_, i) => niveauBatiment(b, i + 1)),
+      id: `b/${b.id}`, section: 'batiments', categorie: b.category, nom: t.nom, desc: t.desc, rang: rangBatiment(b), vignette: surSol(vignetteBat(b), b.terrains),
+      niveaux: Array.from({ length: Math.min(STADES, plafond) }, (_, i) => niveauBatiment(b, i + 1)),
       faits: [
         { label: T.rang, valeur: texteRang(rangBatiment(b)).nom },
         ...(b.needsUnlock ? faitsRecherche(`b:${b.id}`) : []),
-        { label: T.niveaux, valeur: T.niveauxVal(b.maxLevel, plafond) },
+        gagnes.length
+          ? { label: T.niveauxRecherche(b.maxLevel + 1, plafond), valeur: T.parRecherche([...new Set(gagnes)].map((r) => texteRecherche(r.id).nom)) }
+          : { label: T.niveaux, valeur: String(plafond) },
         ...(b.limit ? [{ label: T.limite, valeur: b.limit === 1 ? T.unique : T.limiteVal(b.limit) }] : []),
         ...(b.countCostStep && b.limit !== 1 ? [{ label: T.coutExemplaire, valeur: T.coutExemplaireVal(signe(b.countCostStep)) }] : []),
       ],
       blocs: [
         bloc(T.forme, UNIT_IDS.filter((u) => d.units[u].trainedIn === b.military).map((u) => lUnite(u, T.formationVal(nombre(d.units[u].trainGold), duree(d.units[u].trainSec)), uniteVue(u)))),
-        bloc(T.ouConstruire, [...(b.deposit !== Deposit.Aucun ? [lGisement(b.deposit, lienGisement(b))] : []), ...b.terrains.map((x) => lTerrain(x))], [
+        bloc(T.ouConstruire, [...(b.deposit !== Deposit.Aucun ? [lGisement(b.deposit, lienGisement(b))] : []), ...terrainsDe(b).map((x) => lTerrain(x))], [
+          ...(b.deposit === Deposit.Diamants ? [T.aussiIles] : []),
           ...(b.needsNavigable ? [T.eauNavigable] : b.needsWater ? [T.eau] : []),
           ...(b.produces.length ? [T.relie(primeRoute)] : []),
         ]),
@@ -264,8 +294,8 @@ export function construireCatalogue(opts: { discoveredRecipes?: readonly string[
     const txt = texteTerrain(t);
     const prix = q.tileBasePrice[i]!;
     const achetable = Number.isFinite(prix);
-    const batis = d.buildings.filter((b) => b.terrains.includes(t));
-    const gisements = [...new Set(batis.map((b) => b.deposit))].filter((g) => g !== Deposit.Aucun).sort((a, b) => a - b);
+    const batis = d.buildings.filter((b) => terrainsDe(b).includes(t));
+    const gisements = Array.from({ length: DEPOSIT_COUNT - 1 }, (_, k) => (k + 1) as Deposit).filter((g) => terrainsGisement(g, d).includes(t));
     ajoute({
       id: idTerrain(t), section: 'terrains', categorie: 'terrains', nom: txt.nom, desc: txt.desc, vignette: pile(`t.${i}.0`),
       vues: [0, 1, 2, 3].map((v) => ({ visuel: pile(`t.${i}.${v}`), legende: '' })),
@@ -290,6 +320,8 @@ export function construireCatalogue(opts: { discoveredRecipes?: readonly string[
       vues: [{ visuel: pile(`d.${i}`), legende: '' }],
       faits: [{ label: T.prixGisement, valeur: T.prixGisementVal(nombre(q.depositTileMult)), icone: 'i.or' }],
       blocs: [
+        bloc(T.ouTrouver, g === Deposit.Celeste ? [{ vers: 'l/cratere', visuel: pile('s.cratere.0'), nom: T.lieux.cratere![0], detail: '' }] : terrainsGisement(g, d).map((t) => lTerrain(t)),
+          g === Deposit.Celeste ? [T.seulementCratere] : g === Deposit.Diamants ? [T.aussiIles] : []),
         bloc(T.exploitePar, batis.map((b) => lBat(b, lienGisement(b)))),
         bloc(T.produit, [...new Set(batis.flatMap((b) => b.produces.map((p) => p.res)))].map((r) => lRes(r))),
       ],
@@ -297,7 +329,7 @@ export function construireCatalogue(opts: { discoveredRecipes?: readonly string[
   }
 
   // ═════════ Villages ═════════
-  const vuesVillage: Vue[] = [0, ...q.villageGold.map((_, i) => i + 1)].map((n) => ({ visuel: pile(`s.village.${n}`), legende: n ? nomNiveauVillage(n) : T.villageAbandonne }));
+  const vuesVillage: Vue[] = [0, ...q.villageGold.map((_, i) => i + 1)].map((n) => ({ visuel: surSol(pile(`s.village.${n}`)), legende: n ? nomNiveauVillage(n) : T.villageAbandonne }));
   const idVillage = (n: number): string => `v/${n ? slug(nomNiveauVillage(n)) : 'abandonne'}`;
   const stades = (autreQue: number): Bloc =>
     bloc(T.prochain, autreQue < q.villageGold.length ? [{ vers: idVillage(autreQue + 1), visuel: vuesVillage[autreQue + 1]!.visuel, nom: nomNiveauVillage(autreQue + 1), detail: '' }] : [], []);
@@ -455,8 +487,8 @@ export function construireCatalogue(opts: { discoveredRecipes?: readonly string[
   const lieu = (cle: string, faits: Fait[], blocs: Bloc[]): void => {
     const [nom, desc] = T.lieux[cle]!;
     ajoute({
-      id: `l/${cle}`, section: 'lieux', nom, desc, vignette: pile(`s.${cle}.0`),
-      vues: [{ visuel: pile(`s.${cle}.0`), legende: T.etatNeutre }, { visuel: pile(`s.${cle}.1`), legende: T.etatSoumis }], faits, blocs,
+      id: `l/${cle}`, section: 'lieux', nom, desc, vignette: surSol(pile(`s.${cle}.0`)),
+      vues: [{ visuel: surSol(pile(`s.${cle}.0`)), legende: T.etatNeutre }, { visuel: surSol(pile(`s.${cle}.1`)), legende: T.etatSoumis }], faits, blocs,
     });
   };
   const tiers = q.siteWeaponTier;
@@ -507,7 +539,7 @@ export function construireCatalogue(opts: { discoveredRecipes?: readonly string[
 
   // ── Assemblage ──
   const parId = new Map(fiches.map((f) => [f.id, f]));
-  const noter = (v: Visuel): void => { if (v.genre !== 'signe') for (const c of v.cles) cles.add(c); };
+  const noter = (v: Visuel): void => { if (v.genre !== 'signe') { for (const c of v.cles) cles.add(c); if (v.fond) cles.add(v.fond); } };
   for (const f of fiches) {
     noter(f.vignette);
     for (const v of f.vues) noter(v.visuel);

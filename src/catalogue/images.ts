@@ -49,6 +49,11 @@ export function creerPeintre(): Peintre {
       el.textContent = x.petit ? '' : T.aVenir;
       return;
     }
+    const sol = x.petit || !x.v.fond ? '' : url(x.v.fond);
+    if (sol) {
+      el.classList.add('cat-sur-sol');
+      (el as HTMLElement).style.backgroundImage = `url("${sol}")`;
+    }
     trouvees.forEach((u, i) => {
       if (!u) {
         if (x.v.genre === 'rangee') el.append(Object.assign(document.createElement('i'), { className: 'cat-trou' }));

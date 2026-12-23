@@ -1,7 +1,9 @@
 /** Catalogue : fiches et liens construits depuis les données (sans DOM). */
 import { describe, expect, it } from 'vitest';
-import { DATA, nomRessource, texteBatiment, texteRecette } from '../src/data';
-import { SECTIONS, construireCatalogue, filtrer } from '../src/catalogue/modele';
+import { DEPOSIT_COUNT, Deposit, WORLD_CONFIG_LIMITS } from '../src/contracts';
+import { generateWorld } from '../src/map/gen/versions';
+import { DATA, nomRessource, texteBatiment, texteRecette, texteRecherche } from '../src/data';
+import { SECTIONS, construireCatalogue, filtrer, terrainsGisement } from '../src/catalogue/modele';
 import type { Fiche } from '../src/catalogue/modele';
 
 const cat = construireCatalogue();
@@ -79,7 +81,31 @@ describe('catalogue', () => {
     expect(l.map((f) => f.id)).toEqual(['b/bucheron', 'b/carriere', 'b/ferme']);
   });
 
-  it('attend les 3 stades de chaque bâtiment et les 7 niveaux de chaque unité', () => {
+  it('montre chaque niveau atteignable, 5 au plus, et nomme la recherche qui l’ouvre', () => {
+    const recherches = DATA.research.filter((r) => r.effects.some((e) => e.kind === 'buildingMaxLevel'));
+    const gain = recherches.flatMap((r) => r.effects).reduce((s, e) => s + (e.kind === 'buildingMaxLevel' ? e.value : 0), 0);
+    for (const b of DATA.buildings) {
+      const f = cat.parId.get(`b/${b.id}`)!;
+      expect(f.niveaux, b.id).toHaveLength(Math.min(5, b.fixedMaxLevel ? b.maxLevel : b.maxLevel + gain));
+      for (const n of f.niveaux.slice(b.maxLevel)) expect(recherches.some((r) => n.faits.some((x) => x.valeur.startsWith(texteRecherche(r.id).nom)))).toBe(true);
+    }
+  });
+
+  it('place les gisements là où le générateur les pose', () => {
+    const { villages, camps, capitals } = WORLD_CONFIG_LIMITS;
+    const m = generateWorld({ seed: 1, villages: villages.def, camps: camps.def, capitals: capitals.def });
+    for (let g = 1; g < DEPOSIT_COUNT; g++) {
+      const vus = new Map<number, number>();
+      let total = 0;
+      m.deposit.forEach((x, i) => { if (x === g) { total++; vus.set(m.terrain[i]!, (vus.get(m.terrain[i]!) ?? 0) + 1); } });
+      const annonces = terrainsGisement(g as Deposit);
+      for (const t of annonces) expect(vus.has(t), `gisement ${g}, terrain ${t}`).toBe(true);
+      // Quelques îles font exception : on tolère 5 % ailleurs. Diamants (îles) et fer céleste (cratères) ont leur mention.
+      if (g !== Deposit.Diamants && g !== Deposit.Celeste) for (const [t, n] of vus) if (!annonces.includes(t)) expect(n / total, `gisement ${g}, terrain ${t}`).toBeLessThan(0.05);
+    }
+  }, 30_000);
+
+  it('attend les stades de chaque bâtiment et les 7 niveaux de chaque unité', () => {
     for (const k of ['b.scierie', 'b.scierie@2', 'b.scierie@3', 'u.siege.0.7', 's.village.5', 'w.3.tour']) expect(cat.cles).toContain(k);
   });
 });

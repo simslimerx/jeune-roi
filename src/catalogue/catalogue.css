@@ -98,6 +98,7 @@
 .cat-img { display: block; position: relative; flex: none; border-radius: 8px; }
 .cat-img img { display: block; width: 100%; height: 100%; object-fit: contain; -webkit-user-select: none; user-select: none; pointer-events: none; border-radius: 6px; }
 .cat-img-pile img + img { position: absolute; inset: 0; }
+.cat-sur-sol { background-size: cover; overflow: hidden; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cat-encre) 18%, transparent); }
 .cat-img-rangee { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; place-items: center; align-content: center; }
 .cat-img-rangee[data-n='3'] > :last-child { grid-column: 1 / 3; width: 50%; height: auto; }
 .cat-avenir { display: grid; place-items: center; border: 1px dashed var(--cat-or-sombre); background: repeating-linear-gradient(45deg, transparent 0 6px, color-mix(in srgb, var(--cat-parchemin-sombre) 26%, transparent) 6px 7px), var(--cat-page); color: var(--cat-doux); font: italic 13px/1.1 var(--cat-serif); text-align: center; }
@@ -124,7 +125,8 @@
 .cat-galerie.cat-galerie-seule { grid-template-columns: 1fr; }
 .cat-galerie-seule .cat-img { width: 144px; max-width: none; }
 .cat-galerie-seule .cat-img-signe { font-size: 44px; }
-.cat-niveaux { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.cat-niveaux { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(96px, 1fr); gap: 8px; position: relative; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin: 0 -16px; padding: 3px 16px; }
+.cat-niveaux::-webkit-scrollbar { display: none; }
 .cat-racine .cat-niveau { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px; border: 1px solid var(--cat-trait); border-radius: 10px; background: var(--cat-papier); font-size: 14px; line-height: 1.2; }
 .cat-niveau .cat-img { width: 100%; max-width: 128px; aspect-ratio: 1; }
 .cat-racine .cat-niveau.cat-actif { border-color: var(--cat-or-sombre); box-shadow: inset 0 0 0 2px var(--cat-or-sombre); font-weight: 600; }
@@ -176,5 +178,6 @@
   .cat-puces { padding: 0 20px; flex-wrap: wrap; }
   .cat-puces-sections { padding: 0 8px; }
   .cat-fiche { padding: 18px 28px 32px; }
+  .cat-niveaux { margin: 0; padding: 3px 0; }
   .cat-sections { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
 }
