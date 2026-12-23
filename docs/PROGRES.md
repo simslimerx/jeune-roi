@@ -5,7 +5,7 @@ Branche de travail : `claude/wonderful-wozniak-kkotpj`, fusionnée dans `main` �
 
 ## Pour reprendre après une interruption
 
-1. Relire `docs/MANDAT.md` (avec les 10 ajouts à la fin), `docs/CONCEPTION.md`, `src/contracts.ts`.
+1. Relire `docs/MANDAT.md` (avec les 13 ajouts à la fin), `docs/CONCEPTION.md`, `src/contracts.ts`.
 2. Lire l'état ci-dessous et continuer à la première ligne « en cours » ou « à faire ».
 3. Le chef de projet n'écrit que les contrats, les docs et le squelette ; la production est déléguée à des sous-agents Opus (outil Agent, `model: "opus"`), un dossier par agent.
 
@@ -40,3 +40,12 @@ Branche de travail : `claude/wonderful-wozniak-kkotpj`, fusionnée dans `main` �
 ## Mesures de performance
 
 (à remplir)
+
+## Décisions (suite, après les ajouts 8 à 13)
+
+- **Armée refaite** (ajout 11) : soldats comptés (`Troops`), garnisons, missions, rapports, héros. L'ancien système de « groupes » a disparu des contrats.
+- **Niveau d'armes choisi par le joueur** parmi ceux débloqués ; l'équipement est un entretien réservé par 100 soldats (et non plus une condition de débit libre), pour être cohérent avec « entretien en débits ».
+- **Une mission = une garnison entière**. Plusieurs garnisons se sélectionnent ensemble ; elles attendent « sur place » l'ordre d'assaut, ce qui permet les attaques conjointes.
+- **Remparts** : une enceinte reliée à un camp utilise sa garnison ; sinon on y poste par mission de renfort, rappel instantané.
+- **Population** : formules de départ du commanditaire (400 + 8 P cases, 100 + 2 P soldats, 1 + ⌊√P / 3⌋ camps) dans `BalanceConfig.population`.
+- **Routes** : niveau par case dans `GameState.roadLevel`, `BuildingStore.linked`, bonus dans `BalanceConfig.roadLevels`.

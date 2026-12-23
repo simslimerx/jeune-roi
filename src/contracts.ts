@@ -201,7 +201,9 @@ export type EraSpawner = (
 export const enum TileFlag {
   Owned = 1,
   Revealed = 2, // le brouillard est levé
-  Road = 4,
+  Road = 4, // niveau dans GameState.roadLevel
+  /** Case de route reliée au château (par la terre ou via une route maritime). */
+  RoadLinked = 16,
   /** Case sous l'effet d'un raid (baisse de production locale). */
   Raided = 8,
 }
@@ -284,6 +286,7 @@ export interface RankDef {
   key: string; // 'hameau', 'village', ...
   /** Conditions pour ATTEINDRE ce rang (toutes requises). Rang 0 : aucune. */
   needAuthority: number; // score d'Autorité total
+  needPopulation: number;
   needTiles: number; // cases possédées
   needVillages: number; // villages reliés
   /** Part des capitales de la partie à avoir soumises (0..1, arrondie vers le haut) : s'adapte au nombre choisi. */
@@ -330,8 +333,17 @@ export type Effect =
   | { kind: 'villageGrowth'; value: number } // mult de vitesse
   | { kind: 'fogRadius'; value: number } // cases en plus
   | { kind: 'brushSize'; value: number } // taille max du pinceau en plus
-  | { kind: 'armyGroups'; value: number } // groupes en plus
-  | { kind: 'armyRecovery'; value: number } // mult de vitesse de rétablissement
+  | { kind: 'campCount'; value: number } // camps militaires en plus
+  | { kind: 'campCapacity'; value: number } // mult de capacité des camps
+  | { kind: 'trainSpeed'; value: number } // mult de vitesse de formation
+  | { kind: 'trainCost'; value: number } // mult du coût de formation (négatif = moins cher)
+  | { kind: 'armyUpkeep'; value: number } // mult de l'entretien (négatif = moins)
+  | { kind: 'healSpeed'; value: number } // mult de vitesse de guérison
+  | { kind: 'woundedShare'; value: number } // part des pertes qui sont blessées plutôt que mortes, en plus
+  | { kind: 'marchSpeed'; value: number } // mult de vitesse des missions sur la carte
+  | { kind: 'lootMult'; value: number } // mult du butin
+  | { kind: 'spyPower'; value: number } // mult de l'espionnage
+  | { kind: 'heroXp'; value: number } // mult de l'expérience du héros
   | { kind: 'unitStat'; unit: UnitId | '*'; stat: 'pv' | 'attaque' | 'vitesse' | 'portee' | 'armure'; value: number }
   | { kind: 'raidChance'; value: number } // négatif = raids plus rares
   | { kind: 'raidDamage'; value: number } // négatif = baisse de production moindre
@@ -342,7 +354,7 @@ export type Effect =
   | { kind: 'shipCapacity'; value: number } // mult de capacité des routes maritimes
   | { kind: 'shipRange'; value: number } // mult de portée des bateaux
   | { kind: 'shipGold'; value: number } // mult d'or du commerce maritime
-  | { kind: 'shipTroops'; value: number } // groupes transportables en plus
+  | { kind: 'shipTroops'; value: number } // mult de la capacité de transport de troupes
   | { kind: 'luxury'; value: number } // mult des bonus tirés des ressources de luxe (bijoux, vin)
   /**
    * Débloque un bâtiment ('b:scierie'), une unité ('u:cavalier'), un ordre
@@ -381,6 +393,13 @@ export interface BuildingDef {
   needsWater: boolean;
   /** Exige une case d'eau NAVIGABLE (Mer, Lac, Fleuve) parmi les 8 voisines : port, chantier naval, phare. */
   needsNavigable: boolean;
+  /**
+   * Rôle militaire : 'camp' (camp militaire, niveaux 1..3 : campement, camp
+   * fortifié, forteresse ; loge une garnison), 'caserne' | 'tir' | 'ecurie' |
+   * 'siege' (formation, voir UnitDef.trainedIn), 'infirmerie'. null sinon. Le
+   * château compte comme camp (BalanceConfig.castleLevels).
+   */
+  military: 'camp' | TrainingPlace | 'infirmerie' | null;
   /** Rôle maritime : 'port' (extrémité de route maritime), 'chantier' (débloque et améliore les bateaux), 'phare' (portée et capacité des ports proches). */
   naval: 'port' | 'chantier' | 'phare' | null;
   /** Débits produits au niveau 1 (× niveau × multiplicateurs). */
@@ -394,6 +413,8 @@ export interface BuildingDef {
   modes: { key: string; produces: Flow[]; consumes: Flow[] }[];
   /** Or par minute produit au niveau 1 (marchés, château). */
   goldPerMin: number;
+  /** Population apportée au niveau 1 (environ 10 en moyenne ; voir BalanceConfig.population). */
+  population: number;
   /** Autorité : rayon en cases et points de score. 0 si aucun. */
   authorityRadius: number;
   authorityScore: number;
@@ -410,7 +431,7 @@ export interface BuildingDef {
    * 1 palissade en bois, 2 mur de pierre, 3 muraille fortifiée.
    */
   wall: 'mur' | 'porte' | 'tour' | null;
-  /** Places de troupes (en groupes, fractions permises : 0.25 par segment) au niveau 1 ; × wallSlotsLevelMult[niveau]. L'enceinte arrondit la somme vers le bas, 1 au minimum. */
+  /** Places de troupes (en UnitDef.size ; ex. 5 par segment, 20 par tour) au niveau 1 ; × wallSlotsLevelMult[niveau]. */
   garrisonSlots: number;
   /**
    * Si défini, remplace cost/consumes niveau par niveau (index 0 = niveau 1).
@@ -450,7 +471,7 @@ export interface ShipDef {
   capacity: number;
   /** Or par minute au niveau 1, par 10 cases de trajet (commerce). */
   goldPer10Tiles: number;
-  /** Groupes de soldats transportables (0 = ne transporte pas l'armée). */
+  /** Places de soldats transportables (en UnitDef.size ; 0 = ne transporte pas l'armée). */
   troops: number;
   /** Niveaux 1..maxLevel : capacité, or et troupes × levelMult^(n-1) ; coût d'amélioration cost × levelCostMult^(n-1). */
   maxLevel: number;
@@ -477,44 +498,72 @@ export interface SeaRoute {
 }
 
 // ─────────────────────────── Armée ───────────────────────────
+// De vrais soldats, formés un par un, logés dans des camps, envoyés en mission.
 
-export type UnitId = 'lancier' | 'archer' | 'epeiste' | 'cavalier' | 'siege';
-export const UNIT_IDS: UnitId[] = ['lancier', 'archer', 'epeiste', 'cavalier', 'siege'];
+export type UnitId = 'lancier' | 'epeiste' | 'archer' | 'eclaireur' | 'cavalier' | 'siege';
+/** Ordre stable : c'est l'index des tableaux Troops. */
+export const UNIT_IDS: UnitId[] = ['lancier', 'epeiste', 'archer', 'eclaireur', 'cavalier', 'siege'];
+export const UNIT_COUNT = 6;
+/** Nombre de soldats par type, index = position dans UNIT_IDS. Toujours de longueur UNIT_COUNT. */
+export type Troops = number[];
+
 export type BattleOrder = 'charge' | 'volee' | 'repli';
+
+/** Bâtiment où l'on forme l'unité (BuildingDef.military). */
+export type TrainingPlace = 'caserne' | 'tir' | 'ecurie' | 'siege';
 
 export interface UnitDef {
   id: UnitId;
-  soldiers: number; // soldats par groupe
+  /** caserne : lanciers, épéistes. tir (camp de tir) : archers, éclaireurs. ecurie (écurie de guerre) : cavaliers. siege (atelier de siège) : engins. */
+  trainedIn: TrainingPlace;
+  /** Clé d'unlock exigée ('u:epeiste'...) ou null si disponible dès que le bâtiment existe (lancier, archer, éclaireur). */
+  unlock: string | null;
+  /** Formation : or et secondes de jeu PAR SOLDAT (quelques secondes ; un lot de 50 prend quelques minutes au plus). */
+  trainGold: number;
+  trainSec: number;
+  /** Entretien réservé PAR 100 SOLDATS vivants (blessés compris), en plus de l'équipement du niveau d'armes. Lancier, archer, éclaireur : pain seulement. */
+  upkeep: Flow[];
+  /** Place prise dans un camp, un navire, un rempart (1 pour un fantassin, 2 cavalier, 4 engin). */
+  size: number;
   pv: number; // par soldat
   attaque: number;
   cadence: number; // attaques par seconde
   portee: number; // en unités de terrain de bataille ; ~1 = mêlée
-  vitesse: number;
+  vitesse: number; // en bataille
+  /** Vitesse sur la carte, en cases par minute de jeu. Une mission avance à celle du plus lent. */
+  marche: number;
   armure: number;
+  /** Or de butin porté par soldat (pillage). */
+  portage: number;
   /** Multiplicateur de dégâts contre chaque type (forces et faiblesses). */
   versus: Record<UnitId, number>;
-  /** Multiplicateur contre les murs (forts, capitales). */
+  /** Multiplicateur contre les murs (forts, capitales, remparts). */
   versusMurs: number;
-  /** Débit LIBRE exigé par groupe de ce type (cavalier : chevaux). null si aucun. */
-  needs: Flow | null;
+  /** Puissance d'espionnage (éclaireur > 0, sinon 0). */
+  espion: number;
 }
 
 /** Niveau d'armes : 1 bois, 2 fer, 3 cuir, 4 acier, 5 argent, 6 acier de Damas, 7 fer céleste (facultatif). */
 export type WeaponTier = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
+/**
+ * Le joueur choisit le niveau d'armes de son armée parmi ceux qu'il a
+ * débloqués (le 1, bois, l'est d'office). Toute l'armée s'équipe à ce niveau
+ * et RÉSERVE l'entretien correspondant. Si un débit manque, l'armée est moins
+ * efficace (voir armyStatus().efficiency) : personne ne déserte.
+ */
 export interface WeaponTierDef {
   tier: WeaponTier;
   key: string; // 'bois', 'fer', 'cuir', 'acier', 'argent', 'damas', 'celeste'
-  /**
-   * Débits LIBRES exigés (condition, non consommés). Niveau 1 : armes en bois.
-   * Niveau 2 : armes (fer). Le niveau n >= 3 exige aussi les conditions des
-   * niveaux 2..n-1. Le niveau 1 (bois) n'est PAS exigé par les suivants, et
-   * n'a besoin d'aucune recherche.
-   */
-  needs: Flow[];
-  /** Unités utilisables à ce niveau ; null = toutes les unités débloquées. Niveau 1 (bois) : lanciers et archers seulement. */
+  /** Équipement réservé PAR 100 SOLDATS. 1 : armes en bois. 2 : armes. 3 : armes + cuir. ... 7 : armes + acier de Damas + fer céleste. */
+  upkeep: Flow[];
+  /** Vivres salés exigés en plus du pain par 100 soldats (0 au niveau 1 : la milice vit de pain). */
+  vivresPer100: number;
+  /** Unités que l'on peut FORMER tant que ce niveau est choisi ; null = toutes celles débloquées. Niveau 1 : lanciers, archers, éclaireurs. */
   units: UnitId[] | null;
-  /** Bâtiment unique exigé en état de marche (niveau 7 : 'forge-celeste', qui réserve fer céleste + Damas). Sinon null. */
+  /** Clé d'unlock exigée ('armes:2'..'armes:7') ; null au niveau 1. */
+  unlock: string | null;
+  /** Bâtiment unique exigé en état de marche (niveau 7 : 'forge-celeste'). Sinon null. */
   building: string | null;
   /** Effet spécial en bataille (niveau 7 : 'eclat-celeste'). Sinon null. Les unités sont alors légèrement lumineuses. */
   special: string | null;
@@ -524,10 +573,185 @@ export interface WeaponTierDef {
   armure: number; // ajouté
 }
 
-export interface BattleGroupSpec {
+/**
+ * Garnison : une troupe distincte, avec sa composition, logée dans un camp.
+ * Elle part en mission d'un bloc ou reste défendre. Un camp (niveaux 1 et 2)
+ * en loge 1, une forteresse (niveau 3) en loge 3 ; le château suit la même
+ * règle. Aucun plafond fixe : le nombre de camps dépend de la Population.
+ */
+export interface Garrison {
+  id: number;
+  campId: number;
+  /** Nom donné par le joueur (ou généré : « 2e garnison de Valmont »). */
+  name: string;
+  /** Soldats valides. Les blessés sont à l'infirmerie et reviennent ici une fois guéris. */
+  troops: Troops;
+  wounded: Troops;
+  /** Places (somme des UnitDef.size) : capacité et occupation, formations en cours comprises. */
+  capacity: number;
+  used: number;
+  /** -1 si elle est au camp, sinon l'id de sa mission. */
+  missionId: number;
+  hero: boolean;
+}
+
+/** Niveaux d'un camp militaire : 1 campement, 2 camp fortifié, 3 forteresse. Le château est un camp lui aussi (mêmes niveaux). */
+export interface CampInfo {
+  /** Id d'instance du bâtiment (camp ou château). */
+  id: number;
+  tile: TileIndex;
+  isCastle: boolean;
+  level: number;
+  name: string;
+  /** Ids de ses garnisons (1, ou 3 pour une forteresse). */
+  garrisons: number[];
+  /** Rayon protégé contre les raids. */
+  protectRadius: number;
+  /** Enceintes reliées à ce camp (elles utilisent ses garnisons présentes). */
+  enceintes: number[];
+}
+
+export interface TrainOrder {
+  id: number;
+  /** Bâtiment de formation. */
+  buildingId: number;
   unit: UnitId;
-  /** Fraction de l'effectif présent, 0..1. */
-  strength: number;
+  count: number;
+  /** Soldats déjà sortis. Ils rejoignent le camp au fur et à mesure. */
+  done: number;
+  /** Garnison de destination. */
+  garrisonId: number;
+  /** Secondes de jeu avant le prochain soldat, et avant la fin du lot. */
+  nextSec: number;
+  totalSec: number;
+}
+
+export type MissionKind = 'attaque' | 'pillage' | 'espionnage' | 'renfort';
+export type MissionTarget =
+  | { kind: 'site'; siteId: number }
+  | { kind: 'camp'; campId: number } // renfort : la garnison se fond dans une garnison de ce camp (transfert de soldats)
+  | { kind: 'enceinte'; enceinteId: number } // renfort : poster sur un rempart
+  | { kind: 'raid'; raidId: number }; // aller défendre
+
+export type MissionState =
+  | 'aller' // en route
+  | 'sur-place' // arrivée devant la cible : attend l'assaut (ou d'autres camps)
+  | 'retour'; // rentre au camp d'origine
+
+export interface Mission {
+  id: number;
+  kind: MissionKind;
+  /** La garnison en mission (une mission par garnison) et son camp. */
+  garrisonId: number;
+  fromCamp: number;
+  target: MissionTarget;
+  troops: Troops;
+  hero: boolean;
+  state: MissionState;
+  /** Trajet (cases clés) pour le dessin sur la carte ; par mer, il passe par un port et suit l'eau. */
+  path: Int32Array;
+  viaSea: boolean;
+  /** Secondes de jeu : durée totale du trajet en cours et temps restant. */
+  travelSec: number;
+  remainingSec: number;
+  /** Butin rapporté (au retour). */
+  loot: number;
+}
+
+export interface MissionQuote {
+  travelSec: number;
+  viaSea: boolean;
+  /** Par mer : places disponibles sur le navire de guerre utilisé. */
+  shipCapacity: number;
+  path: Int32Array;
+  /** Estimation (attaque, pillage) : null sans renseignement sur la cible ni estimation possible. */
+  estimate: BattleEstimate | null;
+}
+
+export interface BattleEstimate {
+  /** 0..1 */
+  winChance: number;
+  /** Part de nos soldats perdus attendue, 0..1. */
+  lossRatio: number;
+  /** Faux si la défense n'a pas été espionnée : l'estimation repose sur le tier seulement (fourchette large). */
+  precise: boolean;
+}
+
+/** Ce que les éclaireurs ont appris d'un lieu gardé. */
+export interface SiteIntel {
+  siteId: number;
+  /** Temps de jeu du rapport. */
+  at: number;
+  troops: Troops;
+  walls: number;
+  weaponTier: WeaponTier;
+  loot: number;
+}
+
+export interface Report {
+  id: number;
+  at: number; // temps de jeu
+  kind: MissionKind | 'raid' | 'soumission';
+  /** Cible : lieu, ou -1 (raid). */
+  siteId: number;
+  tile: TileIndex;
+  victory: boolean;
+  /** Garnisons participantes. */
+  garrisons: number[];
+  sent: Troops;
+  dead: Troops;
+  wounded: Troops;
+  enemyBefore: Troops;
+  enemyLost: Troops;
+  loot: number;
+  heroXp: number;
+  /** Objet trouvé par le héros, ou null. */
+  itemId: string | null;
+  /** Espionnage : ce qui a été vu (null si les éclaireurs ont été repérés). */
+  intel: SiteIntel | null;
+  read: boolean;
+}
+
+// Héros : le jeune roi. Il mène une armée, gagne de l'expérience, trouve des objets. Blessé, il guérit ; il ne meurt jamais.
+
+export type HeroSlot = 'arme' | 'armure' | 'monture' | 'talisman';
+
+export interface HeroItemDef {
+  id: string;
+  slot: HeroSlot;
+  rarity: 1 | 2 | 3 | 4; // commun, rare, épique, légendaire
+  /** Effets tant qu'il est porté ; les 'unitStat' ne valent que pour l'armée qu'il mène. */
+  effects: Effect[];
+  /** Tier minimal du lieu où on peut le trouver. */
+  minTier: number;
+}
+
+export interface HeroState {
+  level: number;
+  xp: number;
+  xpNext: number;
+  /** Garnison qu'il accompagne (il part en mission avec elle). */
+  garrisonId: number;
+  missionId: number; // -1 sinon
+  /** Secondes de jeu avant guérison ; 0 = valide. */
+  woundedSec: number;
+  /** Objets possédés (ids) et équipés par emplacement. */
+  items: string[];
+  equipped: Partial<Record<HeroSlot, string>>;
+  /** Effets actuels (niveau + objets) sur l'armée qu'il mène. */
+  effects: Effect[];
+}
+
+// Bataille
+
+/** Une armée dans la bataille : une garnison. Affichée en formations, une par type de soldat. */
+export interface BattleArmy {
+  /** Garnison et camp d'origine, ou -1 (ennemi). */
+  garrisonId: number;
+  campId: number;
+  name: string;
+  troops: Troops;
+  hero: boolean;
 }
 
 export type BattleKind = 'camp' | 'fort' | 'capitale' | 'raid';
@@ -537,54 +761,57 @@ export interface BattleSetup {
   seed: number;
   terrain: Terrain;
   tier: number;
-  player: BattleGroupSpec[]; // 1 à 12
-  enemy: BattleGroupSpec[]; // 1 à 12
+  /** Une armée par garnison participante (plusieurs camps peuvent attaquer ensemble). Aucune limite fixe : le dessin regroupe les soldats en figurines. */
+  player: BattleArmy[];
+  enemy: BattleArmy;
   /** Points de vie des murs ennemis (0 = pas de murs). */
   walls: number;
   /** Niveau d'armes de chaque camp : change la force et l'apparence des unités. */
   playerWeaponTier: WeaponTier;
   enemyWeaponTier: WeaponTier;
+  /** Efficacité de notre armée (0.5..1) : baisse quand l'entretien manque. */
+  playerEfficiency: number;
   /** Vrai si l'armée arrive par bateau (débarquement) : décor de plage, purement visuel. */
   landing: boolean;
-  /** Effets 'unitStat' actifs du joueur. */
+  /** Effets 'unitStat' actifs du joueur (recherches, recettes) ; ceux du héros sont dans heroEffects. */
   playerEffects: Effect[];
+  heroEffects: Effect[];
   /** Ordres débloqués. */
   orders: BattleOrder[];
+  /** Pillage : la bataille s'arrête dès que les défenseurs extérieurs sont battus, les murs ne sont pas attaqués. */
+  pillage: boolean;
   /** Triche : victoire automatique proposée dans l'écran de bataille. */
   autoWin: boolean;
   /** Lieu attaqué, ou -1 pour un raid. */
   siteId: number;
   /**
    * Défense d'un raid derrière un rempart : il apparaît dans la bataille avec
-   * les troupes déjà en place. `onWall` = index dans `player` des groupes postés
-   * (ils commencent sur le mur ; les archers y gagnent portée et protection selon
+   * les troupes déjà en place. `onWall` = soldats postés sur le mur au départ
+   * (pris dans player ; les archers y gagnent portée et protection selon
    * BalanceConfig.wallBattle). null s'il n'y a pas de rempart.
    */
-  rampart: { level: number; segments: number; gates: number; towers: number; onWall: number[] } | null;
+  rampart: { level: number; segments: number; gates: number; towers: number; onWall: Troops } | null;
 }
 
 export interface BattleResult {
   victory: boolean;
-  /** Fraction perdue par groupe du joueur (même ordre que setup.player), 0..1. */
-  playerLosses: number[];
+  /** Soldats mis hors de combat par armée du joueur (même ordre que setup.player). La simulation les répartit ensuite en morts et blessés. */
+  playerLosses: Troops[];
+  enemyLosses: Troops;
+  /** Le héros a été mis hors de combat (il sera blessé, jamais tué). */
+  heroDown: boolean;
   durationSec: number;
   retreated: boolean;
 }
 
 /** Fourni par src/battle/. */
 export interface BattleApi {
-  /** Résolution instantanée et déterministe (garnison, robot, tests). */
+  /** Résolution instantanée et déterministe (calcul automatique, garnison, robot, tests). */
   autoResolve(setup: BattleSetup): BattleResult;
+  /** Estimation des chances avant de partir (rapide : formule ou quelques tirages). */
+  estimate(setup: BattleSetup): BattleEstimate;
   /** Ouvre l'écran de bataille dans le conteneur et appelle onEnd à la fin. Retourne une fonction de fermeture. */
   open(container: HTMLElement, setup: BattleSetup, onEnd: (r: BattleResult) => void): () => void;
-}
-
-export interface ArmySlot {
-  unit: UnitId;
-  /** 0..1 ; remonte seul avec le temps de jeu. */
-  strength: number;
-  /** Enceinte où le groupe est posté (id), ou -1 s'il est dans l'armée disponible. */
-  post: number;
 }
 
 /** Unités qui peuvent tenir un rempart. */
@@ -604,10 +831,19 @@ export interface Enceinte {
   towers: number;
   /** Niveau le plus bas parmi ses éléments (1..3) : c'est lui qui compte en défense. */
   level: number;
-  /** Places de troupes (groupes). */
+  /** Places de troupes (en UnitDef.size). */
   slots: number;
-  /** Index des ArmySlot postés ici. */
-  posted: number[];
+  /**
+   * Camp relié (camp ou château à l'intérieur de l'enceinte fermée, ou à 2 cases
+   * au plus d'un de ses éléments), ou -1. Une enceinte reliée utilise d'office
+   * la garnison de ce camp : inutile d'y poster des troupes.
+   */
+  linkedCamp: number;
+  /** Soldats postés par une mission de renfort (lanciers, archers, épéistes) et leur camp d'origine. Rappel instantané et gratuit. */
+  posted: Troops;
+  postedFrom: number;
+  /** Défenseurs effectifs : posted + part de la garnison du camp relié (plafonnés par slots). */
+  defenders: Troops;
   /** Vrai si elle enferme une zone (aucun chemin de l'intérieur vers l'extérieur sans traverser un mur ; l'eau et le bord de carte ne ferment pas). */
   closed: boolean;
   /** Si fermée : le château est dedans ? quels villages (ids de lieu) ? combien de cases ? */
@@ -650,9 +886,16 @@ export interface BalanceConfig {
   /** Or/min par case possédée (impôt), par terrain. */
   tileTaxPerMin: number[];
   fogRadius: number;
-  /** Routes : coût par case selon le terrain (index Terrain). */
+  /** Routes : coût de base par case selon le terrain (index Terrain) ; Riviere = pont, Fleuve = grand pont. × roadLevels[n].costMult. */
   roadCost: number[];
-  roadGoldPerMinPerTile: number; // petit revenu de péage des routes reliées
+  roadGoldPerMinPerTile: number; // petit revenu de péage des routes reliées, × roadLevels[n].goldMult
+  /**
+   * Les 3 niveaux de route (index 0 = niveau 1) : chemin de terre, route de pierre, voie royale.
+   * prodBonus : production en plus d'un bâtiment relié (route reliée sur une des 4 cases voisines) ;
+   * sans route il tourne à son rythme de base. marchBonus : vitesse en plus des troupes
+   * d'un camp relié et sur le trajet. unlock : clé exigée ('f:route-pierre', 'f:voie-royale') ou null.
+   */
+  roadLevels: { key: string; costMult: number; prodBonus: number; marchBonus: number; goldMult: number; unlock: string | null }[];
   /** Villages : or/min par niveau 1..5 (hameau..cité) et temps de jeu relié (s) pour passer au niveau suivant. */
   villageGold: number[];
   villageGrowSec: number[];
@@ -663,17 +906,57 @@ export interface BalanceConfig {
   warehouseRadius: number;
   /** Bonus générique d'une combinaison sans recette. */
   warehouseGenericEffect: Effect;
-  /** Armée : groupes = baseGroups + plancher(min(armesLibres/a, painLibre/p, vivresLibres/v)) + effets ; max 12. */
-  armyBaseGroups: number;
-  armyFlowPerGroup: { armes: number; pain: number; vivres: number };
   /**
-   * Milice : avec des armes en bois et du pain seulement (sans vivres salés),
-   * groupesMilice = min(max, plancher(min(armesBoisLibres/armesBois, painLibre/pain))).
-   * Taille de l'armée = baseGroups + max(groupesMilice, groupesRéguliers) + effets.
-   * Tant que le niveau d'armes actif est 1 (bois), seuls lanciers et archers sont possibles.
+   * Taille du royaume. Population = somme de BuildingDef.population × populationLevelMult[niveau-1],
+   * × (1 + min(varietyMax, varietyPerType × types de bâtiments distincts)).
+   *   cases max   = tilesBase + tilesPerPop × Population            (400 + 8 P)
+   *   soldats max = soldiersBase + soldiersPerPop × Population      (100 + 2 P)
+   *   camps max   = campsBase + plancher(racine(Population) / campsSqrtDiv)   (1 + ⌊√P / 3⌋), château non compté
+   * Si la Population baisse, on garde ce qu'on a mais on ne peut plus en ajouter au-dessus du maximum.
    */
-  armyWood: { armesBois: number; pain: number; max: number };
-  armyRecoverSecPerGroup: number;
+  population: {
+    populationLevelMult: number[];
+    varietyPerType: number;
+    varietyMax: number;
+    tilesBase: number;
+    tilesPerPop: number;
+    soldiersBase: number;
+    soldiersPerPop: number;
+    campsBase: number;
+    campsSqrtDiv: number;
+  };
+  /** Camps et château par niveau (index 0 = niveau 1 ; 3 niveaux) : garnisons, places par garnison, rayon protégé, score d'Autorité, PV des murs en défense. */
+  campLevels: { garrisons: number; capacity: number; protectRadius: number; authority: number; walls: number }[];
+  castleLevels: { garrisons: number; capacity: number; protectRadius: number; authority: number; walls: number }[];
+  /** Efficacité plancher de l'armée quand l'entretien manque totalement (ex. 0.5). */
+  armyMinEfficiency: number;
+  /** Part des soldats perdus qui sont blessés (le reste meurt) : victoire, défaite. */
+  woundedShare: { victoire: number; defaite: number };
+  /** Infirmerie : places de blessés et soldats guéris par minute, par niveau de bâtiment ; sans infirmerie, le château soigne lentement (baseHeal). */
+  infirmaryBeds: number;
+  infirmaryHealPerMin: number;
+  baseHealPerMin: number;
+  /** Missions : vitesse en mer (cases/min). Sur terre, voir roadLevels[n].marchBonus. */
+  seaSpeed: number;
+  /** Le pillage rapporte lootGold × tier × pillageShare, plafonné par le portage ; le butin d'un lieu se refait en pillageRegenSec. */
+  pillageShare: number;
+  pillageRegenSec: number;
+  /** Formations simultanées par bâtiment de formation = son niveau ; lot maximal par ordre. */
+  trainBatchMax: number;
+  /** Héros : expérience pour passer du niveau n au suivant = heroXpBase × n^heroXpPow ; effets par niveau ; durée de blessure. */
+  heroXpBase: number;
+  heroXpPow: number;
+  heroPerLevel: Effect[];
+  heroWoundSec: number;
+  /** Chance de trouver un objet après une victoire, par type de lieu. */
+  heroItemChance: { camp: number; fort: number; capitale: number };
+  /** Défense des lieux gardés : soldats = base × tier^pow, répartis selon mix (index UNIT_IDS, somme 1) ; murs. */
+  siteGarrison: {
+    camp: { base: number; pow: number; mix: number[]; walls: number };
+    fort: { base: number; pow: number; mix: number[]; walls: number };
+    capitale: { base: number; pow: number; mix: number[]; walls: number };
+    raid: { base: number; pow: number; mix: number[]; walls: number };
+  };
   /** Soumission contre de l'or : coût par tier, par type de lieu gardé. */
   bribeCost: { camp: number; fort: number; capitale: number };
   bribeTierPow: number;
@@ -705,8 +988,8 @@ export interface BalanceConfig {
   wallProtectRadius: number;
   /** Raids visant une zone protégée : chance multipliée par (1 − wallRaidReduction[niveau-1]). */
   wallRaidReduction: number[];
-  /** Chance en plus (par groupe posté, plafonnée) que la garnison règle seule un raid ; un raid de tier <= wallAutoTier[niveau-1] est toujours repoussé s'il y a au moins un groupe posté. */
-  wallGarrisonOddsPerGroup: number;
+  /** Un raid de tier <= wallAutoTier[niveau-1] est toujours repoussé si l'enceinte a au moins wallAutoMinDefenders défenseurs. */
+  wallAutoMinDefenders: number;
   wallAutoTier: number[];
   /** Points d'Autorité d'une enceinte fermée, par niveau : autour du château, autour d'un village. */
   wallAuthority: { chateau: number[]; village: number[] };
@@ -737,7 +1020,13 @@ export interface ObjectiveDef {
     | { kind: 'searoutes'; count: number }
     | { kind: 'islands'; count: number } // îles où l'on possède au moins une case
     | { kind: 'weaponTier'; tier: WeaponTier }
+    | { kind: 'soldiers'; count: number } // soldats vivants
+    | { kind: 'camps'; count: number } // camps militaires bâtis
+    | { kind: 'population'; count: number }
+    | { kind: 'missions'; mission: MissionKind; count: number } // missions menées à terme
+    | { kind: 'heroLevel'; level: number }
     | { kind: 'roads'; count: number }
+    | { kind: 'linked'; count: number } // bâtiments reliés au réseau
     | { kind: 'upgrade'; count: number };
   rewardGold: number;
 }
@@ -786,6 +1075,8 @@ export interface GameData {
   research: ResearchDef[];
   ranks: RankDef[]; // 7
   units: Record<UnitId, UnitDef>;
+  /** Objets du héros. */
+  heroItems: HeroItemDef[];
   ships: Record<ShipId, ShipDef>;
   balance: BalanceConfig;
   /** Objectifs dans l'ordre ; les 3 premiers non accomplis sont affichés. */
@@ -817,7 +1108,12 @@ export type FailReason =
   | 'navigable' // pas d'eau navigable voisine
   | 'portee' // trajet trop long pour ce bateau
   | 'pas-de-trajet' // pas le même plan d'eau, ou destination inconnue
-  | 'transport' // aucun navire de guerre ne peut amener l'armée
+  | 'transport' // aucun navire de guerre ne peut amener l'armée, ou pas assez de places à bord
+  | 'population' // plafond de cases, de camps ou de soldats atteint : bâtir ou améliorer pour l'augmenter
+  | 'capacite' // garnison, infirmerie ou rempart plein
+  | 'troupes' // pas assez de soldats disponibles
+  | 'heros' // héros absent, blessé ou déjà en mission
+  | 'occupe-mission'
   | 'limite'
   | 'niveau-max'
   | 'invalide';
@@ -833,6 +1129,19 @@ export interface PurchaseQuote {
   /** Débits libres manquants pour les cases refusées pour 'debit'. */
   missingFlows: Flow[];
   affordable: boolean;
+  /** Cases encore permises par la Population avant ce devis (les cases au-delà sont refusées pour 'population'). */
+  capLeft: number;
+}
+
+/** Taille du royaume : ce que la Population permet. */
+export interface KingdomSize {
+  population: number;
+  /** Part due à la variété (déjà incluse dans population) et nombre de types distincts. */
+  varietyBonus: number;
+  buildingTypes: number;
+  tiles: { used: number; max: number };
+  soldiers: { used: number; max: number };
+  camps: { used: number; max: number };
 }
 
 export interface FlowLine {
@@ -867,6 +1176,8 @@ export interface BuildingStore {
   slots: Uint8Array;
   /** Mode de recette (0 par défaut), voir BuildingDef.modes. */
   mode: Uint8Array;
+  /** Niveau (1..3) de la meilleure route reliée au château qui touche le bâtiment, ou 0 s'il n'est pas relié. */
+  linked: Uint8Array;
 }
 
 export interface ActiveRecipe {
@@ -885,6 +1196,8 @@ export interface RaidInfo {
   secondsLeft: number;
   /** Chance (0..1) que la garnison repousse le raid seule. */
   garrisonOdds: number;
+  /** Camps dont la garnison protège la case visée. */
+  campIds: number[];
   /** Enceinte qui protège la case visée, ou -1. */
   enceinteId: number;
 }
@@ -922,6 +1235,19 @@ export interface SimEvents {
   seaRoutesChanged: {};
   /** Remparts posés ou démolis, troupes postées ou retirées. */
   enceintesChanged: {};
+  /** Camps, effectifs, files de formation, blessés. */
+  armyChanged: {};
+  trainingDone: { orderId: number; unit: UnitId; count: number; garrisonId: number };
+  /** Population ou plafonds modifiés. */
+  kingdomSizeChanged: {};
+  missionsChanged: {};
+  /** Une mission d'attaque ou de pillage est arrivée devant sa cible et attend l'ordre d'assaut. */
+  missionArrived: { missionId: number; target: MissionTarget };
+  missionReturned: { missionId: number; loot: number };
+  report: { report: Report };
+  heroChanged: {};
+  heroLevelUp: { level: number };
+  heroItemFound: { itemId: string };
   treasureFound: { siteId: number; gold: number };
   /** Un cratère vient d'être révélé par le brouillard : afficher son récit (legendId = index du récit). */
   craterFound: { siteId: number; legendId: number };
@@ -945,6 +1271,8 @@ export interface GameState {
   readonly world: WorldData;
   readonly tileFlags: Uint8Array; // bits TileFlag
   readonly buildingAt: Int32Array; // id d'instance ou -1
+  /** Niveau de route par case : 0 aucune, 1 chemin de terre, 2 route de pierre, 3 voie royale. */
+  readonly roadLevel: Uint8Array;
   /** Autorité 0..100 par case. */
   readonly authority: Uint8Array;
   readonly buildings: BuildingStore;
@@ -959,6 +1287,9 @@ export interface GameState {
   realTime: number;
   rank: Rank;
   ownedCount: number;
+  /** Population et plafond de cases qu'elle permet (voir GameSim.kingdomSize()). */
+  population: number;
+  tileCap: number;
   authorityScore: number;
   capitalsSubdued: number;
   /** Capitales d'origine (= world.config.capitals). Couronnement quand capitalsSubdued (capitales d'origine soumises) l'atteint. */
@@ -1043,18 +1374,25 @@ export interface GameSim {
   enceintes(): Enceinte[];
   /** Enceinte à laquelle appartient cette case, ou -1. */
   enceinteAt(tile: TileIndex): number;
-  /** Poste un groupe de l'armée (lancier, archer ou épéiste) sur une enceinte. */
-  postGroup(slot: number, enceinteId: number): Result;
-  /** Retrait instantané et gratuit. */
-  recallGroup(slot: number): Result;
-  recallAll(enceinteId: number): Result;
-  /** Remplit l'enceinte avec les groupes disponibles compatibles. */
-  fillEnceinte(enceinteId: number): Result<{ posted: number }>;
+  /** Rappelle instantanément et gratuitement les soldats postés sur une enceinte vers leur camp. */
+  recallEnceinte(enceinteId: number): Result;
 
-  // Routes
-  quoteRoad(tiles: ArrayLike<number>): { tiles: Int32Array; totalCost: number; affordable: boolean };
-  buildRoad(tiles: ArrayLike<number>): Result<{ built: number; cost: number }>;
+  // Routes : le réseau relie château, villages, bâtiments, entrepôts, camps, portes de rempart et ports, et se prolonge par les routes maritimes
+  /** Niveau de route le plus haut débloqué (1..3). */
+  maxRoadLevel(): number;
+  /** Devis d'un tracé (glissé au doigt). Les cases déjà pavées d'un niveau inférieur sont améliorées ; les cases bâties sont sautées. */
+  quoteRoad(tiles: ArrayLike<number>, level: number): { tiles: Int32Array; bridges: number; totalCost: number; affordable: boolean };
+  buildRoad(tiles: ArrayLike<number>, level: number): Result<{ built: number; cost: number }>;
   removeRoad(tiles: ArrayLike<number>): Result;
+  /** Tracé automatique entre deux cases possédées (le moins cher, en réutilisant les routes existantes) ; null s'il n'y en a pas. */
+  routeRoad(fromTile: TileIndex, toTile: TileIndex, level: number): { tiles: Int32Array; bridges: number; totalCost: number; affordable: boolean } | null;
+  /** Ce qui n'est pas relié au château : bâtiments (ids) et villages ralliés (ids de lieu). */
+  unlinked(): { buildings: number[]; sites: number[] };
+  /**
+   * « Relier tout » : propose les routes manquantes (une proposition par groupe
+   * à relier, de la moins chère à la plus chère) et le coût total. `limit` borne le calcul.
+   */
+  proposeLinks(level: number, limit?: number): { links: { tiles: Int32Array; cost: number; buildings: number; sites: number }[]; totalCost: number };
 
   // Débits et or
   flows(): FlowLine[]; // 32 lignes, index = Res
@@ -1097,22 +1435,24 @@ export interface GameSim {
   hasResearch(id: string): boolean;
   researchCount(): number;
   objectives(): ObjectiveStatus[]; // les 3 en cours
-  nextRank(): { def: RankDef; authority: number; tiles: number; villages: number; capitals: number } | null;
+  nextRank(): { def: RankDef; authority: number; population: number; tiles: number; villages: number; capitals: number } | null;
+  /** Population et plafonds (cases, soldats, camps), à afficher clairement : « 840 / 1 000 cases ». */
+  kingdomSize(): KingdomSize;
   hasUnlock(what: string): boolean;
   /** Somme des effets actifs d'un type, ex. effectSum('brushSize'). */
   effectSum(kind: Effect['kind'], target?: string): number;
 
   // Lieux
   /**
-   * Comment peut-on atteindre ce lieu gardé ? 'terre' : une case possédée touche
-   * sa zone. 'mer' : un navire de guerre peut y débarquer depuis un de nos ports
-   * (même plan d'eau, à portée). null : hors d'atteinte.
+   * Peut-on traiter avec ce lieu gardé (soumission contre de l'or) ? 'terre' :
+   * une case possédée touche sa zone. 'mer' : un de nos ports est sur le même
+   * plan d'eau, à portée d'un bateau. null : hors d'atteinte.
    */
-  reachSite(siteId: number): { via: 'terre' | 'mer' | null; maxGroups: number };
+  reachSite(siteId: number): { via: 'terre' | 'mer' | null };
   bribeCost(siteId: number): number;
   bribeSite(siteId: number): Result;
-  prepareBattle(siteId: number): Result<{ setup: BattleSetup }>;
-  applyBattleResult(setup: BattleSetup, result: BattleResult): void;
+  /** Renseignement connu sur un lieu (dernier espionnage réussi), ou null. */
+  siteIntel(siteId: number): SiteIntel | null;
   connectedVillages(): number;
 
   // Ères (après le couronnement)
@@ -1122,17 +1462,75 @@ export interface GameSim {
   setEraMode(mode: EraMode): void;
   summary(): GameSummary;
 
-  // Armée
-  army(): ArmySlot[];
-  armySize(): { groups: number; max: number; limitedBy: 'armes' | 'armesbois' | 'pain' | 'vivres' | 'max' | null; milice: boolean };
-  /** Niveau d'armes actif, et pour chaque niveau : débloqué ? débit suffisant ? */
-  weaponTier(): { tier: WeaponTier; tiers: { def: WeaponTierDef; unlocked: boolean; supplied: boolean }[] };
-  setArmyUnit(slot: number, unit: UnitId): Result;
+  // Armée : camps, formation, niveau d'armes
+  camps(): CampInfo[];
+  garrisons(): Garrison[];
+  renameGarrison(garrisonId: number, name: string): Result;
+  /** Déplace des soldats entre deux garnisons du même camp. Instantané. */
+  moveTroops(fromGarrison: number, toGarrison: number, troops: Troops): Result;
   unlockedUnits(): UnitId[];
+  /** Unités que ce bâtiment peut former maintenant (débloquées et permises par le niveau d'armes choisi). */
+  trainable(buildingId: number): UnitId[];
+  trainCost(unit: UnitId, count: number): { gold: number; sec: number; upkeep: Flow[] };
+  /** Met un lot en file dans un bâtiment de formation, à destination d'une garnison (place et plafond de soldats requis). L'or est payé tout de suite. */
+  train(buildingId: number, unit: UnitId, count: number, garrisonId: number): Result<{ id: number }>;
+  trainQueue(): TrainOrder[];
+  /** Annule le reste d'un lot et rembourse l'or des soldats non formés. */
+  cancelTrain(id: number): Result<{ refund: number }>;
+  /** Licencie des soldats d'une garnison (libère l'entretien). */
+  dismiss(garrisonId: number, troops: Troops): Result;
+  armyStatus(): {
+    /** Vivants (valides + blessés), valides, blessés, en mission. */
+    total: Troops;
+    ready: Troops;
+    wounded: Troops;
+    away: Troops;
+    capacity: number;
+    used: number;
+    /** Entretien réservé au total et efficacité 0..1 (pénuries d'entretien). */
+    upkeep: Flow[];
+    efficiency: number;
+    /** Ressources d'entretien en pénurie. */
+    missing: Res[];
+    infirmaryBeds: number;
+    healPerMin: number;
+  };
+  /** Niveau d'armes choisi, et pour chaque niveau : débloqué ? */
+  weaponTier(): { tier: WeaponTier; tiers: { def: WeaponTierDef; unlocked: boolean }[] };
+  setWeaponTier(tier: WeaponTier): Result;
+
+  // Missions
+  missions(): Mission[];
+  /** Devis pour envoyer une ou plusieurs garnisons (sélection multiple) vers la même cible : un devis par garnison, plus l'estimation d'ensemble. */
+  quoteMission(kind: MissionKind, garrisonIds: number[], target: MissionTarget): Result<{ quotes: MissionQuote[]; estimate: BattleEstimate | null }>;
+  /** Envoie chaque garnison entière (le héros part avec la sienne). Une mission par garnison. */
+  sendMission(kind: MissionKind, garrisonIds: number[], target: MissionTarget): Result<{ ids: number[] }>;
+  /** Rappel : la troupe fait demi-tour (ou rentre si elle attendait sur place). */
+  recallMission(id: number): Result;
+  /** Cibles devant lesquelles des troupes attendent l'assaut (missions 'sur-place'), regroupées par cible. */
+  pendingAssaults(): { target: MissionTarget; kind: 'attaque' | 'pillage'; missionIds: number[]; estimate: BattleEstimate | null }[];
+  /** Prépare la bataille avec toutes les missions sur place devant cette cible (une armée par camp). */
+  prepareAssault(target: MissionTarget): Result<{ setup: BattleSetup }>;
+  /** Applique le résultat (joué ou automatique) : pertes, blessés, butin, soumission, rapport, retour des troupes. */
+  applyBattleResult(setup: BattleSetup, result: BattleResult): Report;
+  /** Calcul automatique : prépare, résout et applique d'un coup. */
+  autoAssault(target: MissionTarget): Result<{ report: Report }>;
+  /** Estimation pour une cible avec des troupes données (écran d'envoi). */
+  estimateBattle(target: MissionTarget, armies: BattleArmy[], pillage: boolean): BattleEstimate | null;
+
+  // Rapports
+  reports(): Report[]; // du plus récent au plus ancien, 60 au plus
+  markReportRead(id: number): void;
+
+  // Héros
+  hero(): HeroState;
+  /** Attache le héros (valide, pas en mission) à une autre garnison. Instantané. */
+  setHeroGarrison(garrisonId: number): Result;
+  equipItem(itemId: string | null, slot: HeroSlot): Result;
 
   // Raids
   pendingRaid(): RaidInfo | null;
-  /** 'garnison' : résolution automatique. 'bataille' : retourne le BattleSetup à jouer. */
+  /** 'garnison' : calcul automatique avec les camps et remparts qui protègent la case. 'bataille' : retourne le BattleSetup à jouer (même défenseurs). */
   answerRaid(choice: 'garnison' | 'bataille'): Result<{ setup?: BattleSetup }>;
 
   // Triche
@@ -1153,7 +1551,12 @@ export interface SimApi {
    * `spawnEra` vient de src/map/gen (injecté par l'appli, car sim n'importe pas map).
    * Au chargement, les lieux des Ères enregistrés dans la sauvegarde sont réinscrits dans world.
    */
-  createGame(world: WorldData, data: GameData, save?: SaveData, deps?: { spawnEra?: EraSpawner }): GameSim;
+  createGame(
+    world: WorldData,
+    data: GameData,
+    save?: SaveData,
+    deps?: { spawnEra?: EraSpawner; battle?: Pick<BattleApi, 'autoResolve' | 'estimate'> },
+  ): GameSim;
   /** Convertit une sauvegarde ancienne vers la version courante. */
   migrateSave(save: SaveData): SaveData;
   /** Lit les réglages du monde sans créer la partie (une sauvegarde ancienne sans réglages donne les valeurs par défaut avec sa graine). */
@@ -1251,8 +1654,10 @@ export interface ArtAtlas {
  *   'w.<niveau>.<masque>' rempart niveau 1..3, masque 0..15 des voisins murés (N=1, E=2, S=4, O=8) : droit, coin, extrémité, té, croix
  *   'w.<niveau>.porte.<h|v>' porte (passage horizontal ou vertical) ; 'w.<niveau>.tour' tour de rempart
  *   'w.garde.<unit>'    petit soldat posté sur le mur (lancier, archer, epeiste)
- *   'r.<masque>'        route, masque 0..15 des voisins reliés (N=1, E=2, S=4, O=8)
- *   'x.<nom>'           décor animé : 'x.fumee', 'x.charrette', 'x.drapeau'...
+ *   'h.roi'             le héros (le jeune roi) ; 'h.<itemId>' objet du héros ; 'x.troupe' pion de troupe en marche sur la carte
+ *   'r.<niveau>.<masque>' route niveau 1..3 (chemin de terre, route de pierre, voie royale), masque 0..15 des voisins reliés (N=1, E=2, S=4, O=8)
+ *   'r.<niveau>.pont.<h|v>' pont sur rivière ; 'r.<niveau>.grandpont.<h|v>' grand pont sur fleuve
+ *   'x.<nom>'           décor animé : 'x.fumee', 'x.charrette', 'x.marcheur', 'x.drapeau'...
  */
 export interface ArtApi {
   /** Couleur plate 0xRRGGBB d'un terrain (zoom éloigné, mini-carte). */

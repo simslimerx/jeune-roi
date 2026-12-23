@@ -40,9 +40,28 @@ Le joueur hérite d'un château au centre d'un pays de 700 × 700 cases. Il ach�
 - **Conditions de région** : au-delà de certaines distances (`regionGates`), il faut un débit **libre** donné (« 40 planches/min libres »). Condition non consommée.
 - **Achat en lot** : clic (1 case), zone glissée (rectangle), pinceau de taille réglable, « acheter tout ce que je peux ici ». Le devis (`quoteTiles`) ordonne les cases pour que chacune touche le territoire ou une case précédente, écarte les refusées avec leur raison, et donne le prix total **avant** confirmation.
 - **Autorité** : château, tour, église, manoir (et lieux soumis) rayonnent dans un rayon. L'Autorité d'une case (0..100) baisse son prix (jusqu'à `authorityMaxDiscount`). Le score d'Autorité total fait monter le rang.
-- **Routes** : posées sur des cases possédées (pont sur rivière, grand pont sur fleuve, plus chers). Un village rallié est **relié** si un chemin de routes (4 voisins) mène de sa case au château ; les ports reliés par une route maritime prolongent le réseau. Un village relié rapporte de l'or et grandit avec le temps de jeu : hameau, village, bourg, ville, cité.
+- **Routes : elles relient tout le royaume.** Le réseau relie château, villages, bâtiments, entrepôts, camps, forteresses, portes de rempart et ports, et se prolonge par les routes maritimes.
+  - Un bâtiment de production **relié** (route reliée au château sur une des 4 cases voisines) produit plus (`roadLevels[n].prodBonus`). Sans route il tourne à son rythme de base : le début de partie n'est jamais bloqué.
+  - Un village rallié relié rapporte de l'or et grandit : hameau, village, bourg, ville, cité. Un camp relié envoie ses troupes plus vite (étape 4).
+  - **3 niveaux** : chemin de terre, route de pierre, voie royale. Ponts sur les rivières, grands ponts sur les fleuves.
+  - **Pose au doigt** : tracer en glissant, ou toucher un départ et une arrivée pour un tracé automatique (`routeRoad`) ; prix affiché avant de confirmer ; raccords automatiques.
+  - Bouton **Relier tout** (`proposeLinks`) : routes manquantes et leur coût ; un filtre montre ce qui n'est pas relié (`unlinked`).
+  - Charrettes et marcheurs décoratifs sur les routes.
+  - Calcul rapide avec 5 000 bâtiments : connexité recalculée seulement quand une route ou un bâtiment change (parcours depuis le château), jamais à chaque image.
 - Impôt : chaque case possédée rapporte un petit or/min selon son terrain.
 - **Peu de villages, économie jouable quand même** : l'or de chaque village est multiplié par `clamp((400 / villages)^0.5, 0.7, 2.5)`, et l'impôt des cases et les marchés suffisent à progresser sans village. Les conditions de rang en villages sont plafonnées à 60 % des villages de la carte ; celles en capitales sont une part (`needCapitalShare`) du nombre choisi.
+
+## 3 bis. Taille du royaume : la Population
+
+- Chaque bâtiment apporte de la **Population** selon son type et son niveau (environ 10 en moyenne), avec un petit bonus de variété (types distincts).
+- La Population compte pour le rang et fixe ce que le royaume peut soutenir. Formules de départ (dans `src/data`, ajustables à l'équilibrage) :
+  - cases max = 400 + 8 × Population
+  - soldats max = 100 + 2 × Population
+  - camps max = 1 + ⌊√Population / 3⌋ (garnisons : 1 par camp, 3 par forteresse)
+- Repères : 100 → 1 200 cases, 300 soldats, 4 camps ; 1 000 → 8 400, 2 100, 11 ; 10 000 → 80 400, 20 100, 34 ; 50 000 → 400 400, 100 100, 75 (toute la terre avec environ 5 000 bâtiments).
+- Affiché clairement (« 840 / 1 000 cases »). On peut toujours l'augmenter en bâtissant ou en améliorant : jamais de blocage, posséder toute la carte reste possible. Si la Population baisse (démolition), on garde cases, camps et soldats mais on ne peut plus en ajouter au-dessus du maximum.
+- Le robot vérifie que ces plafonds ne gênent pas les achats pendant la première heure et que la carte entière peut être possédée.
+- Population à l'étape 2 ; forteresses à l'étape 4.
 
 ## 4. Les débits
 
@@ -93,22 +112,36 @@ Déblocage étalé sur les 7 rangs (proposition, à affiner par la Conception) :
 ## 6. Batailles
 
 - Trois cas : lieu gardé (camp, fort, capitale), raid, siège de capitale. **Toujours évitable** : soumission contre beaucoup d'or (`bribeCost`), ou garnison pour les raids.
-- Atteindre un lieu gardé : **par terre** (une case possédée touche sa zone) ou **par mer** (un navire de guerre sur une route ou depuis un de nos ports du même plan d'eau, à portée ; il limite le nombre de groupes débarqués).
+- Atteindre un lieu gardé : on y **envoie une mission** depuis un camp (trajet par terre, ou par mer avec un navire de guerre). On n'envoie jamais de troupes pour prendre des cases ordinaires : elles s'achètent. La soumission contre de l'or exige seulement que le royaume touche la zone ou qu'un port soit à portée.
 - À la soumission : la zone se libère, la case du lieu nous revient (tête de pont), butin en or, bonus d'Autorité. Une capitale soumise devient une cité vassale (or, Autorité). **Toutes les capitales de la partie** soumises (`capitalsTotal`, 1 à 20) = couronnement, puis jeu libre.
-- **Armée** : nombre de groupes = base + plancher(min(armes, pain, vivres libres / coût par groupe)) + effets, 12 au maximum. Le joueur choisit le type de chaque groupe parmi les unités débloquées. Un groupe de cavaliers exige en plus du débit libre de chevaux. Après une bataille les effectifs remontent seuls avec le temps de jeu.
-- **Milice** : avec des armes en bois et du pain seulement (sans vivres salés), on lève tôt une petite armée de lanciers et d'archers (`armyWood`), assez pour les camps de bandits faciles. Taille = base + max(milice, réguliers) + effets.
-- **7 niveaux d'armes** : 1 bois (armes en bois, sans recherche), 2 fer (armes), 3 cuir, 4 acier, 5 argent, 6 acier de Damas, 7 fer céleste. À partir du niveau 2 : une recherche + un débit libre du matériau, et les conditions des niveaux 2..n-1 (le bois n'est pas exigé par les suivants). Le 7 exige fer céleste + Damas et la Forge céleste, bâtiment unique. Niveau actif = le plus haut dont les conditions sont remplies. Il renforce toutes les unités et change leur apparence ; le niveau 7 ajoute un effet spécial (éclat céleste) et des unités légèrement lumineuses. **Le niveau 7 est facultatif** : les capitales se prennent sans lui.
-- Les armes en bois restent utiles ensuite : elles équipent les garnisons (chance de repousser seul un raid, `flowBonuses` 'garnison') et servent dans des recettes (Milice : armes en bois + pain + laine).
-- Bataille : temps réel avec pause active, petite carte séparée, 2 à 5 minutes, 12 groupes au plus par camp. 5 unités : lanciers (battent la cavalerie), archers (distance, fragiles), épéistes (battent les lanciers), cavaliers (rapides, battent archers et engins), engins de siège (battent les murs, lents). 3 ordres : charge, volée de flèches, repli. Pas de combat naval.
-- `autoResolve` : résolution instantanée déterministe (garnison, robot, triche).
+- **Armée : de vrais soldats** (dans l'esprit des jeux de gestion médiévaux, sans rien en copier). Voir §6 ter.
+- **7 niveaux d'armes** : 1 bois, 2 fer, 3 cuir, 4 acier, 5 argent, 6 acier de Damas, 7 fer céleste. Le joueur choisit le niveau de son armée parmi ceux qu'il a débloqués par la recherche (le bois l'est d'office) ; toute l'armée **réserve** alors l'équipement correspondant par 100 soldats. Chaque niveau renforce les unités et change leur apparence ; le 7 exige la Forge céleste, ajoute l'éclat céleste et des unités légèrement lumineuses. **Le niveau 7 est facultatif.**
+- Au niveau bois, l'armée vit de pain et d'armes en bois seulement (lanciers, archers, éclaireurs) : assez pour les camps de bandits faciles. Ensuite les armes en bois restent utiles : garnisons contre les raids (`flowBonuses` 'garnison') et recettes (Milice).
+- Bataille : temps réel avec pause active, petite carte séparée, 2 à 5 minutes, **ou calcul automatique au choix**, avec une estimation des chances avant de partir. Chaque garnison participante arrive en formations, une par type de soldat. On commande toute une garnison d'un toucher, ou une formation à la fois. **Aucune limite fixe** de groupes dans les règles ; seul le nombre de figurines dessinées est borné pour rester fluide. 6 unités : lanciers (battent la cavalerie), épéistes (battent les lanciers), archers (distance, fragiles), éclaireurs (espions, rapides, faibles), cavaliers (rapides, battent archers et engins), engins de siège (battent les murs, lents). 3 ordres : charge, volée de flèches, repli. Pas de combat naval.
+- `autoResolve` : résolution instantanée déterministe (calcul automatique, garnison, robot, triche). `estimate` : chances avant de partir.
 - **Raids** : aucun pendant la première heure de **temps réel** de jeu. Intervalle en temps réel (jamais accéléré par la triche). Un raid perdu ne coûte ni case ni bâtiment : baisse de production locale et temporaire. Tours et garnisons les rendent rares. Les rivaux ne reprennent jamais rien.
+
+## 6 ter. Soldats, camps, garnisons, missions, héros
+
+- **Formation** : un nombre précis de soldats, formés en file d'attente dans la caserne (lanciers, épéistes), le camp de tir (archers, éclaireurs), l'écurie de guerre (cavaliers), l'atelier de siège (engins). Quelques secondes par soldat, quelques minutes par lot, jamais des heures. Payée en or.
+- **Entretien** en débits réservés par 100 soldats : pain pour tous, vivres salés à partir du niveau fer, chevaux pour les cavaliers, plus l'équipement du niveau d'armes. Si l'entretien manque, l'armée est **moins efficace** (plancher `armyMinEfficiency`) ; personne ne déserte.
+- **Camps militaires** : bâtis sur nos cases. Niveaux : campement, camp fortifié, **forteresse**. Un camp loge **1 garnison** ; la forteresse en loge **3**, est plus solide, protège un plus grand rayon et donne plus d'Autorité. Le château est le premier camp et évolue de la même façon. Les garnisons présentes protègent les environs contre les raids. Les remparts reliés à un camp utilisent sa garnison.
+- **Garnison** : une troupe distincte, nommée, avec sa composition ; elle part en mission d'un bloc ou reste défendre.
+- **Aucun plafond fixe** (ni 12 ni autre) sur les garnisons, groupes ou camps : tout dépend de la taille du royaume (§3 bis). L'entretien en pain et en armes reste la vraie limite la plupart du temps.
+- **Missions** depuis une ou plusieurs garnisons (sélection multiple, même ordre à plusieurs) : attaquer, piller, espionner, renforcer un camp ou un rempart. Trajet visible sur la carte ; durée selon la distance et la troupe la plus lente ; les routes accélèrent (camp relié, niveau de route) ; rappel possible. Plusieurs camps peuvent viser la même cible : les troupes arrivées attendent sur place l'ordre d'assaut. Par mer, un navire de guerre transporte selon sa capacité.
+- **Place d'armes** : un écran simple sur téléphone listant toutes les garnisons par camp (tri, noms, sélection multiple), celles en route, les blessés, les formations, et d'où on lance les missions.
+- **Pertes** : une part des soldats perdus meurt, l'autre est blessée et guérit avec le temps à l'**infirmerie**. Une défaite ne coûte jamais ni case ni bâtiment.
+- **Espionnage et rapports** : les éclaireurs révèlent la défense d'un lieu (`SiteIntel`) et précisent l'estimation ; chaque combat produit un rapport (pertes, butin, résultat).
+- **Héros** : le jeune roi accompagne une garnison, gagne de l'expérience et des niveaux, trouve des objets (arme, armure, monture, talisman). Blessé, il guérit ; il ne meurt jamais.
+- Rien n'avance jeu fermé. La triche accélère formation, trajets et guérison (tout est en temps de jeu). Raids légers et soumission contre de l'or inchangés.
+- Construit à l'étape 4.
 
 ## 6 bis. Remparts
 
 - Trois bâtiments militaires d'une case : **rempart** (segment), **porte** (laisse passer une route ; compte comme une route) et **tour de rempart** (coins). Posés en **traçant une ligne au doigt** (`quoteWall` / `buildWall`) ; les segments voisins se raccordent tout seuls (droit, coin, extrémité, té) ; tracer sur une route pose une porte.
 - **3 niveaux** : palissade en bois (planches, dès le rang Village), mur de pierre (pierre), muraille fortifiée (pierre + briques + fer). Définis par `BuildingDef.levelDefs`.
 - Les éléments reliés forment une **enceinte** gérée d'un seul panneau (toucher n'importe quel élément l'ouvre). Places de troupes selon la longueur, les tours et le niveau.
-- On y **poste des groupes** de lanciers, d'archers ou d'épéistes pris dans l'armée disponible ; ils reviennent instantanément et gratuitement. Bouton « remplir » et « tout rappeler ». Les troupes postées se voient sur le mur.
+- Une enceinte **reliée à un camp** (camp à l'intérieur ou tout proche) utilise d'office sa garnison. Sinon on y **poste** des lanciers, archers ou épéistes par une mission de renfort ; ils reviennent instantanément et gratuitement au rappel. Les défenseurs se voient sur le mur.
 - **Effets** : une zone protégée (intérieur d'une enceinte fermée, ou cases proches d'un rempart garni) subit moins de raids ; la garnison règle seule les petits raids. Si le joueur dirige la défense, le rempart apparaît dans la bataille avec les troupes en place, et les archers y gagnent portée et protection (`BattleSetup.rampart`).
 - Une enceinte **fermée** autour du château ou d'un village donne un bonus d'Autorité.
 - Facultatifs, jamais détruits : un mur « enfoncé » en bataille est intact après.

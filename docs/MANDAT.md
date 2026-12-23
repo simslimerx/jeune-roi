@@ -302,4 +302,42 @@ Un catalogue illustré, à voir le plus tôt possible.
 
 À prévoir dès maintenant dans les contrats, les données, les images et le catalogue ; la pose se construit à l'étape 3, les troupes et la défense à l'étape 4.
 
+## Ajout 11 : refonte de l'armée (remplace les anciennes règles)
+
+L'armée est refaite, dans l'esprit des jeux de gestion médiévaux comme Travian (sans copier noms, textes ni images). Ceci remplace les anciennes règles sur la taille de l'armée, la limite de 12 groupes et le rétablissement gratuit.
+
+1. VRAIS SOLDATS : le joueur forme un nombre précis de soldats dans des bâtiments : caserne (lanciers, épéistes), camp de tir (archers, éclaireurs), écurie de guerre (cavaliers), atelier de siège (engins). File d'attente, quelques secondes à quelques minutes, jamais des heures. Formation payée en or, puis entretien en débits par minute (pain, vivres salés, armes, chevaux; seulement pain et armes en bois au début). Si l'entretien manque, les troupes sont moins efficaces, elles ne désertent pas.
+2. CAMPS MILITAIRES : le joueur installe des camps sur ses cases. Chaque camp loge une garnison, avec une capacité selon son niveau : campement, camp fortifié, forteresse. Le château est le premier camp. La garnison protège les environs contre les raids et sert de base pour attaquer. Les remparts reliés à un camp utilisent sa garnison.
+3. MISSIONS depuis un camp : attaquer, piller, espionner, renforcer un autre camp ou un rempart, avec un trajet visible sur la carte qui dépend de la distance et de la troupe la plus lente, les routes accélérant, et rappel possible. Plusieurs camps peuvent attaquer ensemble la même cible. Plus un camp est proche, plus le trajet est court. Par mer, un navire de guerre transporte les troupes, selon sa capacité. On n'envoie toujours pas de troupes pour prendre des cases ordinaires : elles s'achètent.
+4. PLACE D'ARMES : un écran pour voir toutes les troupes par camp, en route et blessées, et pour lancer les missions, très simple sur téléphone.
+5. BATAILLE : toujours en temps réel avec pause, ou calcul automatique au choix avec une estimation des chances avant de partir. Chaque camp participant arrive avec sa garnison, affichée en formations par type de soldat. On commande tout un camp d'un toucher, ou une formation à la fois. Pas de limite fixe de groupes dans les règles; limiter seulement le nombre de figurines dessinées pour rester fluide.
+6. PERTES : une partie des soldats perdus meurt, l'autre est blessée et guérit avec le temps dans une infirmerie. Une défaite ne fait jamais perdre de case ni de bâtiment.
+7. ESPIONNAGE et RAPPORTS : les éclaireurs révèlent la défense d'un lieu; chaque combat donne un rapport avec pertes, butin et résultat.
+8. HÉROS : le jeune roi peut mener une armée, gagne de l'expérience et trouve des objets; blessé, il guérit, il ne meurt jamais.
+9. Rien n'avance quand le jeu est fermé. Le mode triche accélère formation, trajets et guérison. Les 7 niveaux d'armes, les raids légers et la soumission contre de l'or restent.
+
+À construire à l'étape 4 ; images et catalogue à prévoir.
+
+## Ajout 12 : forteresses, aucun plafond fixe, taille du royaume par la Population
+
+1. FORTERESSE : c'est le rang supérieur du camp militaire. Un camp loge 1 garnison; amélioré en forteresse, il en gagne 2 de plus, donc 3 garnisons en tout. Chaque garnison est une troupe distincte, avec sa propre composition, qui peut partir en mission séparément ou rester défendre. La forteresse est aussi plus solide, protège un plus grand rayon et donne plus d'Autorité. Le château évolue de la même façon.
+2. AUCUNE LIMITE DE 12, ni autre plafond fixe, sur le nombre de garnisons, de groupes ou de camps : il dépend uniquement de la taille du royaume. L'interface doit rester simple avec beaucoup de garnisons : tri, noms, sélection multiple, ordre envoyé à plusieurs à la fois.
+3. TAILLE DU ROYAUME : elle dépend des bâtiments. Chaque bâtiment apporte de la Population selon son type et son niveau, avec un petit bonus pour la variété. La Population compte pour le rang et détermine le nombre de cases, de camps et de soldats que le royaume peut soutenir. Cette capacité est généreuse et affichée clairement (ex. 840 / 1 000 cases); on peut toujours l'augmenter en bâtissant ou en améliorant, donc jamais de blocage, et posséder toute la carte reste possible. Le robot d'équilibrage doit le vérifier.
+
+La Population arrive à l'étape 2, les forteresses à l'étape 4.
+
+**Formules de départ** (dans src/data, à ajuster à l'étape d'équilibrage) : Population : environ 10 en moyenne par bâtiment, selon le type et le niveau. Cases max = 400 + 8 × Population. Soldats max = 100 + 2 × Population. Camps max = 1 + partie entière de (racine carrée de la Population / 3). Garnisons : 1 par camp, 3 par forteresse, sans autre plafond. Repères : Population 100 donne 1 200 cases, 300 soldats, 4 camps; 1 000 donne 8 400 cases, 2 100 soldats, 11 camps; 10 000 donne 80 400 cases, 20 100 soldats, 34 camps; 50 000 donne 400 400 cases, 100 100 soldats, 75 camps, ce qui permet de posséder toute la terre avec environ 5 000 bâtiments. L'entretien en pain et en armes doit rester la vraie limite de l'armée la plupart du temps. Le robot vérifie que ces plafonds ne gênent pas les achats pendant la première heure et que la carte entière peut être possédée. Si la Population baisse après une démolition, le joueur garde ses cases, camps et soldats, mais ne peut plus en ajouter tant qu'il dépasse le maximum. Les chiffres peuvent changer si les tests le justifient, en le notant dans docs/PROGRES.md.
+
+## Ajout 13 : les routes relient tout le royaume
+
+1. Le réseau relie château, villages, bâtiments, entrepôts, camps, forteresses, portes de rempart et ports, et se prolonge par les routes maritimes.
+2. Un bâtiment de production relié (route sur une case voisine, menant au château) produit plus. Sans route, il fonctionne quand même à son rythme de base, pour ne jamais bloquer le début de partie.
+3. Un camp relié envoie ses troupes plus vite.
+4. Trois niveaux : chemin de terre, route de pierre, voie royale, avec plus de bonus et de vitesse. Ponts sur les rivières et les fleuves.
+5. Pose facile au doigt : tracer en glissant, ou toucher un départ et une arrivée pour un tracé automatique, avec le prix affiché avant de confirmer. Les segments se raccordent tout seuls.
+6. Un bouton Relier tout propose les routes manquantes et leur coût, et un filtre montre ce qui n'est pas relié.
+7. Des charrettes et des marcheurs décoratifs circulent dessus. Le réseau doit rester rapide à calculer avec 5 000 bâtiments.
+
+À construire à l'étape 3, sauf l'effet sur les troupes, à l'étape 4.
+
 **Conséquences sur le mandat initial** : partout où il est écrit « 20 ressources », lire « 32 ressources » ; les armes ont 7 niveaux (le Fer céleste, niveau 7, reste facultatif). Le critère de fin devient : « les 32 ressources, les recettes, les améliorations, la navigation et les niveaux d'armes fonctionnent et servent à quelque chose ». Le robot doit aussi coloniser au moins une île et soumettre la capitale insulaire.
