@@ -2,15 +2,17 @@
 import { Deposit, SiteKind, SiteState } from '../../contracts';
 import type { Site } from '../../contracts';
 import { nomDeSite, nomGisement, nomNiveauVillage, recitCratere, recitLegende, royaume, texteTerrain } from '../../data';
-import { bouton, h, image } from '../dom';
+import { bouton, h, icone, image } from '../dom';
 import type { Contexte } from '../contexte';
 import type { Panneau } from '../feuille';
 import { complet } from '../format';
 import { jouerSon } from '../sons';
-import { RAISONS, T } from '../textes.fr';
+import { RAISONS, T, TA } from '../textes.fr';
 import { caseDe, cheminVers, possedee, xDe, yDe } from '../carte/cases';
+import { panneauAssaut } from './assaut';
 import { panneauBatir } from './batir';
 import { marquerCout, majCouts } from './commun';
+import { blocDefense, panneauMission } from './mission';
 
 const CLES: Record<SiteKind, string> = {
   [SiteKind.Village]: 'village', [SiteKind.Camp]: 'camp', [SiteKind.Fort]: 'fort', [SiteKind.Capitale]: 'capitale',
@@ -52,25 +54,38 @@ export function panneauLieu(c: Contexte, id: number): Panneau {
     const niveau = sim.state.villageLevel[id]!;
     const textes: string[] = [];
     const boutons: HTMLElement[] = [];
+    const blocs: HTMLElement[] = [];
     if (s.kind === SiteKind.Village) textes.push(!acquis ? T.villageAbandonne : etat === SiteState.Relie ? T.villageRelie : T.villageRallie);
     else if (s.kind === SiteKind.Legende) textes.push(acquis ? recitLegende(s.legendId).texte : T.legendeVue);
     else if (s.kind === SiteKind.Cratere) textes.push(recitCratere(s.legendId).texte);
     else if (s.kind === SiteKind.Tresor) textes.push(acquis ? T.tresorPris : T.tresorVu);
-    else if (acquis) textes.push(T.soumis);
+    else if (acquis) textes.push(s.kind === SiteKind.Capitale ? TA.vassal : T.soumis);
     else {
       textes.push(T.garde(Math.round(s.guardRadius)));
-      const prix = complet(sim.bribeCost(id));
-      // Tant que la simulation ne sait pas négocier, même un lieu inexistant répond « verrouille ».
-      const essai = sim.bribeSite(-1);
-      if (!essai.ok && essai.reason === 'verrouille') boutons.push(Object.assign(bouton('btn', () => {}, T.soumettreBientot(prix)), { disabled: true }));
-      else if (sim.reachSite(id).via === null) textes.push(T.horsAtteinte);
+      blocs.push(blocDefense(c, id));
+      const cible = { kind: 'site', siteId: id } as const;
+      const mission = (genre: 'espionnage' | 'pillage' | 'attaque', classe: string): void => {
+        const b = bouton(`btn ${classe}`, () => c.feuilles.ouvrir(panneauMission(c, cible, genre), () => c.feuilles.ouvrir(panneauLieu(c, id))), icone(genre), TA.genres[genre]);
+        b.dataset.mission = genre;
+        boutons.push(b);
+      };
+      if (sim.missions().some((m) => m.state === 'sur-place' && m.target.kind === 'site' && m.target.siteId === id)) {
+        boutons.push(bouton('btn btn-or', () => c.feuilles.ouvrir(panneauAssaut(c, cible)), icone('attaque'), TA.decider));
+      }
+      mission('espionnage', '');
+      mission('pillage', '');
+      mission('attaque', 'btn-or');
+      const prix = sim.bribeCost(id);
+      if (sim.reachSite(id).via === null) textes.push(T.horsAtteinte);
       else {
-        boutons.push(marquerCout(bouton('btn btn-or', () => {
+        const b = marquerCout(bouton('btn', () => {
           const r = sim.bribeSite(id);
           jouerSon(r.ok ? 'decouverte' : 'erreur');
           c.toasts.montrer(r.ok ? { texte: T.lieuSoumis(nom), image: cleLieu(c, s), fete: true } : { texte: RAISONS[r.reason], erreur: true });
           rendre();
-        }, T.soumettre(prix)), sim.bribeCost(id)));
+        }, icone('or'), T.soumettre(complet(prix))), prix);
+        b.dataset.action = 'soumettre';
+        boutons.push(b);
       }
     }
     // Un lieu libre se gagne en achetant sa case, chemin compris.
@@ -98,6 +113,7 @@ export function panneauLieu(c: Contexte, id: number): Panneau {
           s.realm >= 0 ? h('p', '', T.royaumeDe(royaume(s.realm).nom)) : null,
           s.guardRadius > 0 ? h('p', '', T.difficulte(s.tier)) : null)),
       ...textes.map((t) => h('p', t.length > 120 ? 'recit' : '', t)),
+      ...blocs,
       ...(boutons.length ? [h('div', 'rangee-boutons', ...boutons)] : []));
     majCouts(corps, sim.state.gold, sim.state.cheat.infiniteGold);
     c.vue.setRing(s.guardRadius > 0 && !acquis ? { x: xDe(tile), y: yDe(tile), radius: s.guardRadius, color: 0xc63a2e } : null);

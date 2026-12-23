@@ -1,19 +1,19 @@
-/** Relais vers src/audio, qui se branche tout seul dès que le module existe (`export const AUDIO: AudioApi`). */
-import type { AudioApi, Rank, SfxName } from '../contracts';
+/** Relais vers src/audio : volumes, effets, musique selon le moment. */
+import { AUDIO } from '../audio';
+import type { Rank, SfxName } from '../contracts';
 import { reglages } from './reglages';
 
-const module = import.meta.glob<{ AUDIO?: AudioApi }>('../audio/index.ts', { eager: true });
-const audio: AudioApi | null = Object.values(module)[0]?.AUDIO ?? null;
-
-export const sonPret = audio !== null;
 export function appliquerVolumes(): void {
-  audio?.setMusicVolume(reglages.musique);
-  audio?.setSfxVolume(reglages.effets);
+  AUDIO.setMusicVolume(reglages.musique);
+  AUDIO.setSfxVolume(reglages.effets);
 }
+/** Au premier geste : les navigateurs refusent tout son avant. */
 export function deverrouillerSon(): void {
-  audio?.unlock();
+  AUDIO.unlock();
   appliquerVolumes();
 }
-export const jouerSon = (nom: SfxName): void => audio?.sfx(nom);
-export const ambiance = (rank: Rank): void => audio?.setMood({ kind: 'rang', rank });
-export const suspendreSon = (oui: boolean): void => (oui ? audio?.suspend() : audio?.resume());
+export const jouerSon = (nom: SfxName): void => AUDIO.sfx(nom);
+export const ambiance = (rank: Rank): void => AUDIO.setMood({ kind: 'rang', rank });
+export const ambianceBataille = (): void => AUDIO.setMood({ kind: 'bataille' });
+export const ambianceCouronnement = (): void => AUDIO.setMood({ kind: 'couronnement' });
+export const suspendreSon = (oui: boolean): void => (oui ? AUDIO.suspend() : AUDIO.resume());

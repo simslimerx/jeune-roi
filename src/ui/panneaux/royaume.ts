@@ -1,12 +1,13 @@
 /** Le royaume : rang et conditions du suivant, taille, or par minute, bilan. */
 import type { Rank } from '../../contracts';
 import { texteRang } from '../../data';
-import { ecrire, h, icone, jauge } from '../dom';
+import { ecrire, h, icone, jauge, pleins } from '../dom';
 import type { Contexte } from '../contexte';
 import type { Panneau } from '../feuille';
 import { abrege, complet, debit, duree } from '../format';
 import { T } from '../textes.fr';
 import { ligneValeur } from './commun';
+import { blocEres } from './eres';
 
 const barre = (ico: string, nom: string, v: number, cible: number): HTMLElement =>
   h('div', `condition${v >= cible ? ' remplie' : ''}`, icone(ico, nom), h('div', '', h('div', 'ligne', h('span', '', nom), h('b', '', T.rapport(complet(Math.floor(v)), complet(cible)))), jauge(v, cible)));
@@ -32,7 +33,8 @@ export function panneauRoyaume(c: Contexte): Panneau {
     ] as [string, string, number, number][] : [];
     corps.replaceChildren(
       h('div', 'fiche-tete', icone(`rang.${rang}`, t.nom, 'fiche-img'), h('div', '', h('p', 'niveau', t.nom), h('p', '', T.roiDe(c.identite.roi, c.identite.royaume)), h('p', 'doux', t.desc))),
-      h('div', 'bloc', h('h3', '', p ? T.prochainRang(texteRang(p.def.rank as Rank).nom) : T.rangMax), ...conditions.filter((x) => x[3] > 0).map((x) => barre(...x))),
+      h('div', 'bloc', h('h3', '', p ? T.prochainRang(texteRang(p.def.rank as Rank).nom) : sim.state.crowned ? T.rangCouronne : T.rangMax), ...conditions.filter((x) => x[3] > 0).map((x) => barre(...x))),
+      ...pleins(blocEres(c, rendre)),
       h('div', 'bloc', h('h3', '', T.taille), barre('zone', T.cCases, k.tiles.used, k.tiles.max),
         ligneValeur(T.cPopulation, complet(k.population)),
         k.varietyBonus > 0 ? h('p', 'doux', T.variete(k.buildingTypes, complet(k.varietyBonus))) : null,

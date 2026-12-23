@@ -12,8 +12,8 @@
 import { SIM } from '../sim';
 import type { SaveData, SaveMeta } from '../contracts';
 
-/** Une partie enregistrée. Le nom du roi n'a pas de place dans SaveMeta : il vit ici. */
-export interface Enregistrement { slot: string; roi: string; save: SaveData }
+/** Une partie enregistrée. `roi` : ancienne place du nom du roi (v0.2.0), aujourd'hui dans SaveMeta.ruler. */
+export interface Enregistrement { slot: string; roi?: string; save: SaveData }
 export interface FichePartie { slot: string; roi: string; meta: SaveMeta | null }
 
 export interface Magasin {
@@ -33,7 +33,8 @@ const metaValide = (m: unknown): m is SaveMeta => {
   const x = m as Partial<SaveMeta> | null;
   return !!x && typeof x === 'object' && typeof x.name === 'string' && typeof x.savedAt === 'number' && typeof x.ownedCount === 'number' && typeof x.rank === 'number';
 };
-const ficheDe = (e: Enregistrement): FichePartie => ({ slot: e.slot, roi: e.roi ?? '', meta: metaValide(e.save?.meta) ? e.save.meta : null });
+export const roiDe = (e: Enregistrement): string => e.save?.meta?.ruler ?? e.roi ?? '';
+const ficheDe = (e: Enregistrement): FichePartie => ({ slot: e.slot, roi: roiDe(e), meta: metaValide(e.save?.meta) ? e.save.meta : null });
 
 /** Magasin sur n'importe quel Storage (localStorage, ou un faux dans les tests). */
 export function magasinLocal(s: Storage, durable = true): Magasin {
@@ -143,7 +144,8 @@ export class Sauvegardes {
     try { e = await this.magasin.lire(slot); } catch { /* contenu abîmé */ }
     if (!e) throw new ErreurSauvegarde('introuvable');
     try {
-      return { slot, roi: e.roi ?? '', save: SIM.migrateSave(e.save) };
+      const save = SIM.migrateSave(e.save);
+      return { slot, save: { ...save, meta: { ...save.meta, ruler: roiDe({ ...e, save }) } } };
     } catch (x) {
       throw new ErreurSauvegarde(x instanceof Error ? x.message : String(x));
     }
@@ -197,7 +199,7 @@ export class Sauvegardes {
   }
 
   exporter(e: Enregistrement): string {
-    return JSON.stringify({ format: FORMAT, roi: e.roi, save: e.save });
+    return JSON.stringify({ format: FORMAT, save: e.save });
   }
   /** Ajoute la partie du fichier sous un nouvel emplacement : jamais de remplacement. */
   async importer(texte: string): Promise<Enregistrement> {
@@ -207,7 +209,8 @@ export class Sauvegardes {
       const save = SIM.migrateSave((o.format === FORMAT ? o.save : o) as SaveData);
       if (!metaValide(save.meta)) throw new Error('meta');
       const slot = nouvelEmplacement();
-      e = { slot, roi: typeof o.roi === 'string' ? o.roi : '', save: { ...save, meta: { ...save.meta, slot } } };
+      const ruler = save.meta.ruler ?? (typeof o.roi === 'string' ? o.roi : '');
+      e = { slot, save: { ...save, meta: { ...save.meta, slot, ruler } } };
     } catch (x) {
       throw new ErreurSauvegarde(x instanceof Error ? x.message : String(x));
     }

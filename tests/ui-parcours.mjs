@@ -1,9 +1,10 @@
 /**
  * Parcours réel du jeu dans Chromium, en profil téléphone (tactile) puis PC.
- *   node tests/ui-parcours.mjs [tel|pc]
+ *   node tests/ui-parcours.mjs [tel|pc] [base|guerre]
  * Compile le jeu hors du dépôt, le sert sous /jeune-roi/, joue, et photographie
  * chaque écran. S'arrête (code 1) à la première erreur de console ou étape manquée.
- *   CAPTURES=<dossier>  PORT=<port>  DIST=<dossier déjà compilé>
+ * `base` : cases, bâtiments, sauvegardes, routes... `guerre` : armée, missions, batailles, raids, couronnement, Ères.
+ *   CAPTURES=<dossier>  CAPTURES_GUERRE=<dossier>  PORT=<port>  DIST=<dossier déjà compilé>
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -15,11 +16,12 @@ import { fileURLToPath } from 'node:url';
 
 const RACINE = resolve(fileURLToPath(import.meta.url), '../..');
 const CAPTURES = process.env.CAPTURES ?? '/tmp/claude-0/s/863575754736/scratchpad/ui';
+const CAPTURES_GUERRE = process.env.CAPTURES_GUERRE ?? '/tmp/claude-0/s/863575754736/scratchpad/ui2';
 const PORT = Number(process.env.PORT ?? 5184);
 const BASE = '/jeune-roi/';
 /** Carte dont la première forêt se voit depuis le château : le parcours reste court. */
 const GRAINE = '16';
-mkdirSync(CAPTURES, { recursive: true });
+for (const d of [CAPTURES, CAPTURES_GUERRE]) mkdirSync(d, { recursive: true });
 
 let playwright;
 try { playwright = createRequire(import.meta.url)('playwright'); } catch { playwright = createRequire(join(process.execPath, '../../lib/node_modules/'))('playwright'); }
@@ -39,7 +41,7 @@ const serveur = createServer((req, res) => {
   res.end(readFileSync(f));
 });
 await new Promise((ok) => serveur.listen(PORT, ok));
-const URL_JEU = `http://localhost:${PORT}${BASE}jeu.html`;
+const URL_JEU = `http://localhost:${PORT}${BASE}`;
 
 const PROFILS = {
   tel: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
@@ -50,7 +52,7 @@ const nav = await playwright.chromium.launch({ args: ['--use-gl=angle', '--use-a
 class Echec extends Error {}
 const exiger = (vrai, quoi) => { if (!vrai) throw new Echec(quoi); };
 
-async function jouer(profil) {
+async function ouvrir(profil, dossier) {
   const tactile = profil === 'tel';
   const ctx = await nav.newContext({ ...PROFILS[profil], acceptDownloads: true, locale: 'fr-FR' });
   // Hasard rejouable : même carte à chaque passage, sans toucher au parcours.
@@ -62,7 +64,7 @@ async function jouer(profil) {
   const cdp = tactile ? await ctx.newCDPSession(p) : null;
   let n = 0;
   const etape = (t) => { exiger(!erreurs.length, `console : ${erreurs.join(' | ')}`); console.log(`  ${profil}  ${t}`); };
-  const photo = async (nom) => { await p.waitForTimeout(350); await p.screenshot({ path: join(CAPTURES, `${profil}-${String(++n).padStart(2, '0')}-${nom}.png`) }); };
+  const photo = async (nom) => { await p.waitForTimeout(350); await p.screenshot({ path: join(dossier, `${profil}-${String(++n).padStart(2, '0')}-${nom}.png`) }); };
   const appuyer = async (s) => { const l = p.locator(s).first(); await l.waitFor({ state: 'visible', timeout: 15000 }); await (tactile ? l.tap() : l.click()); };
   const point = (x, y) => p.evaluate(([a, b]) => window.jeuneRoi.vue.tileToScreen(a + 0.5, b + 0.5), [x, y]);
   const taper = async (x, y) => {
@@ -115,6 +117,11 @@ async function jouer(profil) {
     exiger(!mauvais.length, `${ou} : ${mauvais.slice(0, 6).join(' ; ')}`);
   };
 
+  return { tactile, ctx, p, etape, photo, appuyer, point, taper, glisser, etat, depart, attendre, controler };
+}
+
+async function jouer(profil) {
+  const { tactile, ctx, p, etape, photo, appuyer, taper, glisser, etat, depart, attendre, controler } = await ouvrir(profil, CAPTURES);
   // 1. Titre, réglages, puis Jouer
   await p.goto(URL_JEU);
   await p.locator('.titre [data-action="jouer"]').waitFor();
@@ -503,11 +510,355 @@ async function jouer(profil) {
   await ctx.close();
 }
 
+/** Armée, missions, batailles, rapports, raids, couronnement et Ères, dans un monde à une seule capitale. */
+async function guerre(profil) {
+  const { tactile, ctx, p, etape, photo, appuyer, taper, etat, attendre, controler } = await ouvrir(profil, CAPTURES_GUERRE);
+  const dans = (f, a) => p.evaluate(f, a);
+  /** Fait défiler jusqu'à un élément, même si la fiche se redessine pendant ce temps. */
+  const montrer = async (s) => { const l = p.locator(s).first(); await l.waitFor(); await l.evaluate((e) => e.scrollIntoView({ block: 'center' })); await p.waitForTimeout(150); };
+  const viser = async (x, y, z = 26) => { await dans(([a, b, c]) => window.jeuneRoi.vue.setCamera(a + 0.5, b + 0.5, c), [x, y, z]); await p.waitForTimeout(500); };
+  const fermer = async () => { if (await p.locator('.feuille').isVisible()) await appuyer('.feuille-fermer'); await p.waitForTimeout(150); };
+  const attendreQue = (f, a, quoi, ms = 90000) => p.waitForFunction(f, a, { timeout: ms, polling: 250 }).catch(() => { throw new Echec(quoi); });
+
+  /** Termine la bataille en cours, si elle ne l'est pas déjà : le combat peut finir pendant qu'on appuie. */
+  const finir = async (comment) => {
+    const clic = (b) => p.locator(`.arene [data-b="${b}"]`).click({ timeout: 2500 }).catch(() => {});
+    if (!(await p.locator('.arene [data-b="continuer"]').isVisible())) {
+      if (tactile) await clic('menu'); // sur PC, les actions sont déjà sorties
+      await clic(comment);
+      if (comment === 'retraite') await clic('retraite-oui');
+    }
+    await p.locator('.arene [data-b="continuer"]').waitFor({ timeout: 90000 });
+  };
+  await p.goto(URL_JEU);
+  await p.locator('.titre').waitFor();
+  await appuyer('[data-action="nouvelle"]');
+  await p.locator('[data-reglage="capitals"]').fill('1');
+  await p.locator('#champ-graine').fill(GRAINE);
+  await appuyer('[data-action="jouer"]');
+  await attendre();
+  await p.waitForTimeout(600);
+
+  // Bouton retour : ferme la feuille, puis demande avant de quitter
+  await appuyer('[data-onglet="royaume"]');
+  await p.goBack();
+  await p.waitForTimeout(300);
+  exiger(!(await p.locator('.feuille').isVisible()), 'le bouton retour ferme la feuille');
+  await p.goBack();
+  await p.locator('.dialogue').waitFor({ timeout: 5000 });
+  await photo('retour-quitter');
+  await p.goBack();
+  await p.waitForTimeout(300);
+  exiger(!(await p.locator('.dialogue').isVisible()) && await p.locator('.hud').isVisible(), 'le retour referme la question, la partie continue');
+  etape('bouton retour');
+
+  // Triche par l'interface, puis un domaine prêt pour la guerre
+  await appuyer('[data-onglet="menu"]'); await appuyer('[data-menu="options"]');
+  await appuyer('[data-action="activer-triche"]'); await appuyer('.dialogue .btn-danger');
+  await appuyer('.inter:has-text("Or infini")');
+  await appuyer('.btn:has-text("Tout débloquer")'); await appuyer('.btn:has-text("Révéler la carte")');
+  await fermer();
+  await appuyer('[data-onglet="armee"]');
+  await photo('armee-vide'); await controler('armée vide');
+  await appuyer('[data-armee="former"]');
+  await photo('former-sans-batiment'); await controler('former sans bâtiment');
+  await fermer();
+  const pret = await dans(() => {
+    const { sim, monde } = window.jeuneRoi, N = 700, { startX: X, startY: Y } = monde;
+    const l = [];
+    for (let y = Y - 9; y <= Y + 9; y++) for (let x = X - 9; x <= X + 9; x++) l.push(y * N + x);
+    sim.buyTiles(l);
+    const type = (id) => sim.data.buildings.findIndex((d) => d.id === id);
+    const poser = (id) => { for (const i of l) if (Math.abs((i % N) - X) + Math.abs(((i / N) | 0) - Y) > 4) { const r = sim.build(type(id), i); if (r.ok) return r.id; } return -1; };
+    const c = sim.state.buildingAt[Y * N + X];
+    sim.upgrade(c); sim.upgrade(c);
+    const ids = ['caserne', 'camp-de-tir', 'infirmerie', 'moulin', 'boulangerie', 'ferme'].map(poser);
+    // De la Population pour les plafonds.
+    for (let k = 0; k < 40; k++) poser('scierie');
+    return { ids, soldats: sim.kingdomSize().soldiers.max, garnisons: sim.garrisons().length };
+  });
+  exiger(pret.ids[0] >= 0 && pret.ids[1] >= 0 && pret.garnisons === 3, `domaine de guerre ${JSON.stringify(pret)}`);
+
+  // 1. Former
+  await appuyer('[data-onglet="armee"]');
+  await appuyer('[data-armee="former"]');
+  await appuyer('[data-formation="caserne"]'); await appuyer('[data-unite="lancier"]');
+  await appuyer('.quantite .btn:has-text("+50")');
+  await photo('former'); await controler('former');
+  await appuyer('[data-action="former"]');
+  await appuyer('[data-formation="camp-de-tir"]'); await appuyer('[data-unite="archer"]'); await appuyer('[data-action="former"]');
+  await appuyer('[data-unite="eclaireur"]'); await appuyer('[data-action="former"]');
+  await p.waitForTimeout(400);
+  await photo('former-file'); await controler('file de formation');
+  exiger(await dans(() => window.jeuneRoi.sim.trainQueue().length) >= 2, 'lots en file');
+  // Une deuxième garnison pour la sélection multiple
+  await p.locator('.champ-ligne select').selectOption({ index: 1 });
+  await appuyer('[data-formation="caserne"]'); await appuyer('.quantite .btn:has-text("+50")'); await appuyer('[data-action="former"]');
+  await fermer();
+  const vitesse = async (v) => { await appuyer('.bouton-vitesse'); await appuyer(`.choix-vitesse [data-vitesse="${v}"]`); await appuyer('.bouton-vitesse'); };
+  await vitesse(100);
+  await attendreQue(() => window.jeuneRoi.sim.trainQueue().length === 0, null, 'formation terminée');
+  await vitesse(1);
+  etape(`milice formée : ${await dans(() => window.jeuneRoi.sim.armyStatus().total.join('/'))}`);
+  await appuyer('[data-onglet="armee"]'); await appuyer('[data-armee="garnisons"]');
+  await appuyer('[data-tri="force"]');
+  const deux = await p.locator('[data-choisir]:not(:disabled)').count();
+  exiger(deux >= 2, `deux garnisons prêtes (${deux})`);
+  await p.locator('[data-choisir]:not(:disabled)').nth(0).click(); await p.locator('[data-choisir]:not(:disabled)').nth(1).click();
+  await photo('place-d-armes'); await controler('place d\'armes');
+  await appuyer('[data-action="envoyer"]');
+  await photo('choisir-cible'); await controler('choisir une cible');
+  await appuyer('[aria-label="Retour"]');
+  await appuyer('.garnison-fiche'); await photo('garnison'); await controler('garnison');
+  await appuyer('.btn:has-text("Déplacer")'); await photo('garnison-deplacer'); await controler('déplacer des soldats');
+  await fermer();
+  await appuyer('[data-onglet="armee"]'); await appuyer('[data-armee="armes"]');
+  await photo('armes'); await controler('armes');
+  await appuyer('[data-armes="2"]');
+  exiger(await dans(() => window.jeuneRoi.sim.weaponTier().tier === 2), 'armes de fer');
+  await appuyer('[data-armee="heros"]'); await photo('heros'); await controler('héros');
+  await fermer();
+
+  // 2. Espionner, attaquer
+  const camps = await dans(() => {
+    const { sim, monde } = window.jeuneRoi, { startX: X, startY: Y } = monde;
+    return monde.sites.filter((s) => s.kind === 1 && sim.state.siteState[s.id] === 1 && !s.island).map((s) => ({ id: s.id, x: s.x, y: s.y, tier: s.tier, r: s.guardRadius, d: Math.hypot(s.x - X, s.y - Y) }))
+      .filter((s) => { const g = sim.garrisons().find((q) => q.troops[0] > 0); return sim.quoteMission('attaque', [g.id], { kind: 'site', siteId: s.id }).ok; }).sort((a, b) => a.tier - b.tier || a.d - b.d).slice(0, 4);
+  });
+  exiger(camps.length >= 3, 'trois camps de bandits atteignables');
+  // Le plus proche s'achètera : au-delà de 45 cases, une région demande des débits.
+  const [proche] = camps.splice(0, 1);
+  const envoyer = async (s, genre) => {
+    await viser(s.x, s.y);
+    await taper(s.x, s.y);
+    await appuyer(`[data-mission="${genre}"]`);
+    await p.waitForTimeout(300);
+    if (!(await p.locator('[data-action="partir"]:not(:disabled)').count())) await appuyer('.garnison[aria-pressed="false"]');
+  };
+  await viser(camps[0].x, camps[0].y); await taper(camps[0].x, camps[0].y);
+  await photo('camp-inconnu'); await controler('camp de bandits');
+  await fermer();
+  await envoyer(camps[0], 'espionnage');
+  await photo('mission-espionnage'); await controler('espionnage');
+  await appuyer('[data-action="partir"]');
+  await viser(...await dans(() => [window.jeuneRoi.monde.startX, window.jeuneRoi.monde.startY]), 8);
+  await photo('troupes-en-marche');
+  await vitesse(100);
+  await attendreQue(() => window.jeuneRoi.sim.reports().some((r) => r.kind === 'espionnage') && window.jeuneRoi.sim.missions().length === 0, null, 'retour des éclaireurs');
+  await vitesse(1);
+  await p.waitForTimeout(400);
+  exiger(await p.locator('.onglet .compte').isVisible(), 'pastille de rapport non lu');
+  await appuyer('[data-onglet="armee"]'); await appuyer('[data-armee="rapports"]');
+  await photo('rapports'); await controler('rapports');
+  await appuyer('[data-rapport]');
+  await photo('rapport-espionnage'); await controler('rapport d\'espionnage');
+  await fermer();
+  etape('espionnage et rapport');
+
+  await envoyer(camps[0], 'attaque');
+  if (await p.locator('.garnison[aria-pressed="false"]').count()) await appuyer('.garnison[aria-pressed="false"]');
+  await p.waitForTimeout(300);
+  await photo('mission-attaque'); await controler('attaque');
+  await appuyer('[data-action="partir"]');
+  await vitesse(100);
+  await p.locator('[data-alerte="assaut"]').waitFor({ timeout: 90000 });
+  await vitesse(20);
+  await p.waitForTimeout(500);
+  await photo('alerte-assaut'); await controler('alerte d\'assaut');
+  await attendreQue(() => window.jeuneRoi.sim.missions().every((m) => m.state === 'sur-place'), null, 'toutes les troupes sur place');
+  await appuyer('[data-alerte="assaut"]');
+  await photo('assaut'); await controler('assaut');
+  const t0 = (await etat()).temps;
+  await appuyer('[data-action="bataille"]');
+  await p.locator('.arene [data-b="commencer"]').waitFor({ timeout: 30000 });
+  await p.waitForTimeout(600);
+  await photo('bataille-deploiement');
+  const t1 = (await etat()).temps;
+  await appuyer('.arene [data-b="commencer"]');
+  await appuyer('.arene [data-b="tout"]'); await appuyer('.arene [data-b="charge"]');
+  await p.waitForTimeout(4000);
+  await photo('bataille');
+  exiger((await etat()).temps === t1 && t1 - t0 < 120, 'le jeu est arrêté pendant la bataille');
+  await p.goBack(); await p.waitForTimeout(200);
+  exiger(await p.locator('.arene').isVisible(), 'le bouton retour ne quitte pas la bataille');
+  await finir('auto');
+  await photo('bataille-bilan');
+  await appuyer('.arene [data-b="continuer"]');
+  await p.locator('.issue').waitFor();
+  await photo('rapport-bataille'); await controler('rapport de bataille');
+  exiger(await dans(() => window.jeuneRoi.vitesse === 1), 'vitesse x1 après la bataille');
+  exiger(await dans((id) => window.jeuneRoi.sim.state.siteState[id] === 2, camps[0].id), 'camp soumis par la bataille');
+  await fermer();
+  etape('bataille jouée, camp soumis');
+
+  await vitesse(100);
+  await attendreQue(() => window.jeuneRoi.sim.missions().length === 0, null, 'retour des troupes');
+  await vitesse(1);
+  await envoyer(camps[1], 'attaque');
+  await appuyer('[data-action="partir"]');
+  await vitesse(100);
+  await p.locator('[data-alerte="assaut"]').waitFor({ timeout: 90000 });
+  await vitesse(1);
+  await appuyer('[data-alerte="assaut"]'); await appuyer('[data-action="auto"]');
+  await p.locator('.issue').waitFor();
+  await photo('rapport-automatique'); await controler('rapport automatique');
+  await fermer();
+  etape('calcul automatique');
+
+  // 3. Soumettre contre de l'or : le domaine rejoint la zone gardée
+  const achetable = await dans((l) => {
+    const { sim, monde } = window.jeuneRoi, N = 700;
+    for (const s of l) {
+      const vient = new Map(), file = [];
+      for (let i = 0; i < N * N; i++) if (sim.state.tileFlags[i] & 1) { vient.set(i, -1); file.push(i); }
+      for (const i of file) {
+        if ([i - 1, i + 1, i - N, i + N].some((j) => monde.guardOf[j] === s.id)) { const c = []; for (let k = i; k >= 0; k = vient.get(k)) c.push(k); sim.buyTiles(c.reverse()); if (sim.reachSite(s.id).via) return s; break; }
+        for (const j of [i - 1, i + 1, i - N, i + N]) if (!vient.has(j) && monde.terrain[j] && monde.guardOf[j] < 0) { vient.set(j, i); file.push(j); }
+      }
+    }
+    return null;
+  }, [proche]);
+  if (achetable) {
+    if (await dans((id) => window.jeuneRoi.sim.state.siteState[id] === 1, achetable.id)) {
+      await viser(achetable.x, achetable.y); await taper(achetable.x, achetable.y);
+      await photo('soumettre-or'); await controler('soumettre contre de l\'or');
+      await appuyer('[data-action="soumettre"]');
+      await p.waitForTimeout(300);
+      exiger(await dans((id) => window.jeuneRoi.sim.state.siteState[id] === 2, achetable.id), 'lieu soumis contre de l\'or');
+      await photo('lieu-soumis');
+      await fermer();
+      etape('soumission contre de l\'or');
+    }
+  }
+  exiger(achetable, 'un camp à portée de bourse');
+
+  // 4. Raids : l'horloge réelle est avancée à la main, minute par minute, jusqu'au suivant
+  const declencher = (couvert) => dans((veut) => {
+    const { sim } = window.jeuneRoi;
+    for (let k = 0; k < 6000; k++) {
+      const r = sim.pendingRaid();
+      if (r) { if (!veut || r.campIds.length) return r; sim.answerRaid('garnison'); }
+      sim.advance(0, 20);
+    }
+    return null;
+  }, couvert);
+  await attendreQue(() => window.jeuneRoi.sim.missions().length === 0 || (window.jeuneRoi.sim.advance(60, 0), false), null, 'troupes rentrées');
+  exiger(await declencher(true), 'un raid sur une zone gardée');
+  await p.locator('[data-alerte="raid"], .alerte-ligne.raid').first().waitFor();
+  await p.waitForTimeout(400);
+  await photo('alerte-raid'); await controler('alerte de raid');
+  await appuyer('.alerte-ligne.raid');
+  await p.waitForTimeout(500);
+  await photo('raid'); await controler('raid');
+  await appuyer('[data-action="raid-bataille"]');
+  await p.locator('.arene [data-b="commencer"]').waitFor({ timeout: 30000 });
+  await appuyer('.arene [data-b="commencer"]');
+  await p.waitForTimeout(2500);
+  await photo('raid-bataille');
+  // La fuite aussi doit régler le raid.
+  await finir('retraite');
+  await appuyer('.arene [data-b="continuer"]');
+  await p.locator('.issue').waitFor();
+  exiger(await dans(() => window.jeuneRoi.sim.pendingRaid() === null), 'raid réglé même après une fuite');
+  await photo('raid-rapport'); await controler('rapport de raid');
+  await fermer();
+  exiger(await declencher(false), 'un second raid');
+  await appuyer('.alerte-ligne.raid'); await appuyer('[data-action="raid-garnison"]');
+  await p.locator('.issue').waitFor();
+  await photo('raid-garnison');
+  await fermer();
+  exiger(!(await p.locator('.alerte-ligne.raid').isVisible()), 'l\'alerte de raid disparaît');
+  etape('raids');
+
+  // 5. Rempart : poster une garnison puis la rappeler
+  const mur = await dans(() => {
+    const { sim, monde } = window.jeuneRoi, N = 700, { startX: X, startY: Y } = monde;
+    for (let y = Y - 8; y < Y + 8; y++) for (let x = X - 8; x < X + 4; x++) {
+      const l = [0, 1, 2, 3, 4, 5].map((d) => y * N + x + d);
+      if (l.every((i) => sim.state.tileFlags[i] & 1 && sim.state.buildingAt[i] < 0 && monde.siteAt[i] < 0) && Math.hypot(x - X, y - Y) > 5 && sim.buildWall(l, 2).ok) return [x + 2, y];
+    }
+    return null;
+  });
+  exiger(mur, 'un rempart');
+  await viser(...mur); await p.waitForTimeout(500); await taper(...mur);
+  await montrer('[data-action="poster"]');
+  await photo('enceinte'); await controler('enceinte');
+  await appuyer('[data-action="poster"]');
+  await p.waitForTimeout(300);
+  if (!(await p.locator('[data-action="partir"]:not(:disabled)').count())) await appuyer('.garnison[aria-pressed="false"]');
+  await photo('poster'); await appuyer('[data-action="partir"]');
+  await attendreQue(() => { const s = window.jeuneRoi.sim; if (s.enceintes().some((e) => e.posted.some((n) => n > 0))) return true; s.advance(10, 0); return false; }, null, 'soldats postés');
+  await viser(...mur); await taper(...mur);
+  await montrer('.btn:has-text("Rappeler les postés")');
+  await photo('enceinte-garnie');
+  await appuyer('.btn:has-text("Rappeler les postés")');
+  exiger(await dans(() => window.jeuneRoi.sim.enceintes().every((e) => e.posted.every((n) => n === 0))), 'soldats rappelés');
+  await fermer();
+  etape('rempart garni puis rappelé');
+
+  // 6. Couronnement dans un monde à une capitale, avec la victoire automatique
+  await appuyer('[data-onglet="menu"]'); await appuyer('[data-menu="options"]');
+  await appuyer('.inter:has-text("Victoire automatique")');
+  await fermer();
+  await vitesse(100);
+  await attendreQue(() => window.jeuneRoi.sim.missions().length === 0, null, 'troupes rentrées');
+  await vitesse(1);
+  const cap = await dans(() => { const s = window.jeuneRoi.monde.sites.find((x) => x.kind === 3); return { id: s.id, x: s.x, y: s.y }; });
+  await envoyer(cap, 'attaque');
+  await photo('capitale-attaque'); await controler('attaque d\'une capitale');
+  await appuyer('[data-action="partir"]');
+  await vitesse(100);
+  await p.locator('[data-alerte="assaut"]').waitFor({ timeout: 120000 });
+  await appuyer('[data-alerte="assaut"]'); await appuyer('[data-action="auto"]');
+  await p.locator('.dialogue-fete').waitFor({ timeout: 10000 });
+  await p.waitForTimeout(500);
+  await photo('couronnement'); await controler('couronnement');
+  await appuyer('[data-action="regner"]');
+  await fermer();
+  etape('couronnement');
+
+  // 7. Ères
+  await appuyer('[data-onglet="royaume"]');
+  await montrer('[data-action="ere"]');
+  await photo('eres'); await controler('Ères');
+  await appuyer('[data-action="ere"]');
+  await p.locator('.dialogue-ere').waitFor();
+  await p.waitForTimeout(300);
+  await photo('ere-annonce'); await controler('annonce d\'une Ère');
+  await appuyer('.dialogue-ere .btn-or');
+  exiger(await dans(() => window.jeuneRoi.sim.eraStatus().era === 1), 'première Ère');
+  await photo('ere-en-cours');
+  await fermer();
+  etape('Ère déclenchée');
+
+  // 8. La guerre survit au rechargement
+  const armee = () => dans(() => { const { sim } = window.jeuneRoi; return JSON.stringify([sim.armyStatus().total, sim.reports().length, sim.hero().level, sim.eraStatus().era, sim.state.crowned, window.jeuneRoi.identite.roi]); });
+  await appuyer('.jeton-pause');
+  const a1 = await armee();
+  await appuyer('[data-onglet="menu"]'); await appuyer('[data-menu="options"]'); await appuyer('[data-action="sauver"]');
+  await p.waitForTimeout(500);
+  await p.reload();
+  await appuyer('[data-action="continuer"]');
+  await attendre();
+  await appuyer('.jeton-pause');
+  exiger(await armee() === a1, `armée restaurée (${a1} / ${await armee()})`);
+  if (tactile) {
+    await p.setViewportSize({ width: 844, height: 390 });
+    await p.waitForTimeout(600);
+    await appuyer('[data-onglet="armee"]');
+    await photo('couche-armee'); await controler('armée, téléphone couché');
+  }
+  etape('terminé sans erreur');
+  await ctx.close();
+}
+
 let code = 0;
 try {
   for (const q of process.argv[2] ? [process.argv[2]] : ['tel', 'pc']) {
     console.log(q === 'tel' ? 'Téléphone 390×844' : 'PC 1280×800');
-    await jouer(q);
+    const quoi = process.argv[3];
+    if (quoi !== 'guerre') await jouer(q);
+    if (quoi !== 'base') await guerre(q);
   }
   console.log('Parcours réussi.');
 } catch (e) {

@@ -5,9 +5,11 @@ export interface Reglages {
   tutoriel: boolean;
   animations: boolean;
   miniCarte: boolean | null;
+  /** Conseils déjà lus : 'base' (premiers pas), puis un par nouveauté. */
+  vus: string[];
 }
 const CLE = 'jeune-roi.reglages';
-const DEFAUT: Reglages = { musique: 0.6, effets: 0.8, tutoriel: true, animations: true, miniCarte: null };
+const DEFAUT: Reglages = { musique: 0.6, effets: 0.8, tutoriel: true, animations: true, miniCarte: null, vus: [] };
 
 export const reglages: Reglages = lire();
 

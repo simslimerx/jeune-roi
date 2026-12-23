@@ -14,10 +14,10 @@ class FauxStorage implements Storage {
   clear(): void { this.m.clear(); }
 }
 const partie = (slot: string, savedAt: number, nom = slot): Enregistrement => ({
-  slot, roi: 'Aubin',
+  slot,
   save: {
     version: SIM.SAVE_VERSION, body: { or: savedAt },
-    meta: { slot, name: nom, config: { seed: 1, villages: 400, camps: 60, capitals: 8 }, genVersion: 1, savedAt, gameTime: 12, rank: 0, ownedCount: 9, cheated: false, version: SIM.SAVE_VERSION },
+    meta: { slot, name: nom, config: { seed: 1, villages: 400, camps: 60, capitals: 8 }, genVersion: 1, savedAt, gameTime: 12, rank: 0, ownedCount: 9, cheated: false, version: SIM.SAVE_VERSION, ruler: 'Aubin' },
   } as SaveData,
 });
 
@@ -62,12 +62,21 @@ describe('sauvegardes', () => {
     await s.ecrire(partie('a', 5, 'Belombre'));
     const e = await s.importer(s.exporter(await s.charger('a')));
     expect(e.slot).not.toBe('a');
-    expect(e.roi).toBe('Aubin');
+    expect(e.save.meta.ruler).toBe('Aubin');
     expect((await s.lister()).map((f) => f.meta!.name)).toEqual(['Belombre', 'Belombre']);
     // Une SaveData nue s'importe aussi.
     await s.importer(JSON.stringify(partie('x', 9).save));
     for (const t of ['', 'pas du json', '{}', '{"format":"jeune-roi"}', 'null']) await expect(s.importer(t), t).rejects.toThrow();
     expect(await s.lister()).toHaveLength(3);
+  });
+  it('garde le nom du roi des parties et des fichiers de la v0.2.0', async () => {
+    const p = partie('vieux', 3);
+    delete p.save.meta.ruler;
+    await s.magasin.ecrire({ ...p, roi: 'Thibaut' });
+    expect((await s.lister())[0]!.roi).toBe('Thibaut');
+    expect((await s.charger('vieux')).save.meta.ruler).toBe('Thibaut');
+    const e = await s.importer(JSON.stringify({ format: 'jeune-roi', roi: 'Loup', save: p.save }));
+    expect(e.save.meta.ruler).toBe('Loup');
   });
   it('reprend la copie de secours seulement si elle est plus récente', async () => {
     await s.ecrire(partie('a', 100));

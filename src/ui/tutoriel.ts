@@ -3,19 +3,20 @@
  * L'étape se déduit de l'état du jeu à chaque passage : rien à mémoriser, et une
  * action faite dans un autre ordre ne bloque jamais la suite.
  */
+import { MAP_SIZE, SiteKind, SiteState } from '../contracts';
 import { DATA, texteBatiment } from '../data';
 import type { Contexte } from './contexte';
 import { OutilConstruction } from './carte/construction';
-import { frontiere, xDe, yDe } from './carte/cases';
+import { frontiere, plusProche, xDe, yDe } from './carte/cases';
 import { centreCase } from './carte/achat';
 import { bouton, boutonIcone, ecrire, h, trace } from './dom';
 import { complet } from './format';
 import { viserCategorie } from './panneaux/batir';
 import { reglages, regler } from './reglages';
-import { T } from './textes.fr';
+import { T, TA } from './textes.fr';
 
 type Ancre = HTMLElement | number | null;
-interface Etape { texte: string; ancre: Ancre; fin?: boolean }
+interface Etape { texte: string; ancre: Ancre; fin?: boolean; /** Conseil à cocher comme lu ; sinon 'base'. */ id?: string }
 
 const SUITE = ['ferme', 'etal', 'bucheron'];
 
@@ -25,6 +26,8 @@ export class Tutoriel {
   private readonly ok: HTMLButtonElement;
   private etape: Etape | null = null;
   private surligne = false;
+  private conseil: Etape | null = null;
+  private dernierExamen = 0;
 
   constructor(private readonly c: Contexte, private readonly hud: HTMLElement) {
     this.ok = bouton('btn btn-petit btn-or', () => this.couper(), T.compris);
@@ -33,8 +36,46 @@ export class Tutoriel {
     this.racine.hidden = true;
   }
   private couper(): void {
-    regler('tutoriel', false);
+    regler('vus', [...new Set([...reglages.vus, this.etape?.id ?? 'base'])]);
     this.tic();
+  }
+
+  /** Nouveautés : une bulle quand la chose devient possible, si elle n'est pas déjà faite. */
+  private nouveaute(): Etape | null {
+    const { sim, monde, outil, feuilles } = this.c;
+    if (outil || feuilles.actuel) return null;
+    const maintenant = performance.now();
+    if (maintenant - this.dernierExamen < 1500) return this.conseil;
+    this.dernierExamen = maintenant;
+    this.conseil = null;
+    const { buildings: b, siteState } = sim.state;
+    const presents = new Set<string>();
+    let relies = 0;
+    for (let i = 0; i < b.count; i++) if (b.type[i] !== 255) { presents.add(DATA.buildings[b.type[i]!]!.id); relies += b.linked[i]! > 0 ? 1 : 0; }
+    const ouvert = (id: string): boolean => sim.isBuildingUnlocked(DATA.buildings.findIndex((d) => d.id === id)) && !presents.has(id);
+    const batir = this.$('[data-onglet="batir"]');
+    const lu = (id: string): boolean => reglages.vus.includes(id);
+    const examens: [string, () => Ancre | undefined][] = [
+      ['route', () => (presents.size > 3 && relies <= 1 ? batir : undefined)],
+      ['bandits', () => {
+        const s = monde.sites.find((x) => x.kind === SiteKind.Camp && siteState[x.id] === SiteState.Vu);
+        if (!s || sim.reports().length || sim.missions().length) return undefined;
+        const p = centreCase(this.c, s.y * MAP_SIZE + s.x);
+        const dedans = p.x > 20 && p.x < innerWidth - 20 && p.y > 120 && p.y < innerHeight - 90;
+        return dedans ? s.y * MAP_SIZE + s.x : this.$('[data-onglet="armee"]');
+      }],
+      ['milice', () => (ouvert('caserne') ? batir : undefined)],
+      ['entrepot', () => (ouvert('entrepot') ? batir : undefined)],
+      ['port', () => (ouvert('port') && plusProche(this.c, DATA.buildings.findIndex((d) => d.id === 'port'), 40)?.vue ? batir : undefined)],
+    ];
+    for (const [id, f] of examens) {
+      if (lu(id)) continue;
+      const ancre = f();
+      if (ancre === undefined) continue;
+      this.conseil = { id, texte: TA.conseils[id as keyof typeof TA.conseils], ancre, fin: true };
+      break;
+    }
+    return this.conseil;
   }
   /** Bâtiment que le tutoriel attend, ou null. */
   private attendu(): number {
@@ -61,7 +102,8 @@ export class Tutoriel {
 
   private chercher(): Etape | null {
     const { sim, outil, feuilles } = this.c;
-    if (!reglages.tutoriel || sim.state.rank > 0) return null;
+    if (!reglages.tutoriel) return null;
+    if (sim.state.rank > 0 || reglages.vus.includes('base')) return this.nouveaute();
     const or = sim.state.cheat.infiniteGold ? Infinity : sim.state.gold;
     const acheter = this.$('[data-action="acheter"]:not(:disabled)');
     const enAchat = outil?.nom === 'achat' || outil?.nom === 'case';

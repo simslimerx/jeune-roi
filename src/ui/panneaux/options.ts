@@ -4,7 +4,7 @@ import { bouton, h, icone, interrupteur } from '../dom';
 import type { Contexte } from '../contexte';
 import { confirmer, type Panneau } from '../feuille';
 import { abrege } from '../format';
-import { appliquerVolumes, sonPret } from '../sons';
+import { appliquerVolumes } from '../sons';
 import { reglages, regler } from '../reglages';
 import { T } from '../textes.fr';
 import { listeParties, type ServicesParties } from './parties';
@@ -78,9 +78,9 @@ export function panneauOptions(c: Contexte, services: ServicesParties, quitter: 
     corps.replaceChildren(
       h('div', 'bloc', h('h3', '', T.parties), h('p', 'doux', T.autoSauvegarde),
         h('div', 'rangee-boutons', sauver, parties), h('div', 'rangee-boutons', bouton('btn', quitter, T.retourTitre))),
-      h('div', 'bloc', h('h3', '', T.son), volume(T.musique, 'musique'), volume(T.effets, 'effets'), sonPret ? null : h('p', 'doux', T.sonAVenir)),
+      h('div', 'bloc', h('h3', '', T.son), volume(T.musique, 'musique'), volume(T.effets, 'effets')),
       h('div', 'bloc', h('h3', '', T.jeu),
-        interrupteur(T.tutoriel, reglages.tutoriel, (on) => regler('tutoriel', on)),
+        interrupteur(T.tutoriel, reglages.tutoriel, (on) => { regler('tutoriel', on); if (on) regler('vus', []); }),
         interrupteur(T.animations, reglages.animations, (on) => { regler('animations', on); c.vue.setAnimations(on); })),
       triche(),
       h('p', 'doux version', T.titre, ' · ', T.version(__APP_VERSION__, __APP_COMMIT__)));

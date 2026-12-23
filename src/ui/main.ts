@@ -1,4 +1,4 @@
-/** Point d'entrée du jeu (jeu.html). */
+/** Point d'entrée du jeu (index.html). */
 import './ui.css';
 import { demarrer } from './app';
 

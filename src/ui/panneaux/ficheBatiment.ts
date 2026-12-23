@@ -4,11 +4,13 @@ import { nomRessource, texteBatiment, texteMode, texteNiveauCamp, texteNiveauRem
 import { bouton, cleBatiment, h, image, pleins } from '../dom';
 import type { Contexte } from '../contexte';
 import { confirmer, type Panneau } from '../feuille';
-import { bonus, complet, pourcent } from '../format';
+import { bonus, complet, debit, pourcent } from '../format';
 import { jouerSon } from '../sons';
-import { RAISONS, T } from '../textes.fr';
+import { RAISONS, T, TA } from '../textes.fr';
 import { xDe, yDe } from '../carte/cases';
-import { blocEnceinte } from './enceinte';
+import { blocCamp, blocEnceinte } from './enceinte';
+import { blocFile, blocFormer, formeSoldats } from './former';
+import { majMinuteurs } from './troupes';
 import { blocEntrepot } from './entrepots';
 import { blocPort, saturationMer } from './ports';
 import { fluxDe, ligneValeur, majCouts, marquerCout, puceFlux, puceOr } from './commun';
@@ -68,7 +70,11 @@ export function panneauBatiment(c: Contexte, id: number): Panneau {
         sim.state.tileFlags[tile]! & TileFlag.Raided ? h('p', 'rouge', T.raide) : null) : null,
       d.category === 'entrepot' ? blocEntrepot(c, id, rendre) : null,
       d.naval === 'port' ? blocPort(c, id, rendre) : null,
-      d.wall ? blocEnceinte(c, tile) : null,
+      d.wall ? blocEnceinte(c, tile, rendre) : null,
+      formeSoldats(d.military) ? blocFormer(c, id, rendre) : null,
+      formeSoldats(d.military) ? blocFile(c, id, rendre) : null,
+      d.military === 'camp' ? blocCamp(c, id) : null,
+      d.military === 'infirmerie' ? h('div', 'bloc', ligneValeur(TA.lits, T.rapport(complet(sim.armyStatus().wounded.reduce((a, x) => a + x, 0)), complet(sim.armyStatus().infirmaryBeds))), ligneValeur(TA.guerison, TA.parMinute(debit(sim.armyStatus().healPerMin)))) : null,
       d.modes.length ? h('div', 'bloc', h('h3', '', T.modes), h('div', 'puces-choix', ...['', ...d.modes.map((m) => m.key)].map((k, m) => {
         const x = bouton('choix', () => { if (sim.setBuildingMode(id, m).ok) rendre(); }, k ? texteMode(k).nom : T.modeBase);
         x.setAttribute('aria-pressed', String(b.mode[id] === m));
@@ -98,7 +104,7 @@ export function panneauBatiment(c: Contexte, id: number): Panneau {
   rendre();
   return {
     cle: `bat${id}`, titre: t.nom, corps, rafraichir: rendre,
-    tic: () => majCouts(corps, sim.state.gold, sim.state.cheat.infiniteGold),
+    tic: () => { majCouts(corps, sim.state.gold, sim.state.cheat.infiniteGold); majMinuteurs(corps, sim.state.gameTime); },
     fermer: () => c.vue.setRing(null),
   };
 }

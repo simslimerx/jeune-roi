@@ -1,5 +1,6 @@
 /** Enchaînement des écrans : titre, génération avec progression, partie. */
 import { ART } from '../art';
+import { autoResolve, estimate } from '../battle/resolution';
 import { DATA } from '../data';
 import type { GenProgress, SaveData, WorldConfig } from '../contracts';
 import { GEN_VERSION, generateWorldAsync, spawnEra } from '../map/gen';
@@ -10,7 +11,7 @@ import { bouton, ecrire, h, image } from './dom';
 import { ouvrirPartie } from './partie';
 import { enregistrerServiceWorker, versionPlusRecente } from './pwa';
 import { deverrouillerSon } from './sons';
-import { nouvelEmplacement, ouvrirSauvegardes, type Sauvegardes } from './stockage';
+import { nouvelEmplacement, ouvrirSauvegardes, roiDe, type Sauvegardes } from './stockage';
 import { T } from './textes.fr';
 import { ecranTitre } from './titre';
 import { Toasts } from './toasts';
@@ -56,7 +57,7 @@ export async function demarrer(racine: HTMLElement): Promise<void> {
   const charger = async (slot: string): Promise<void> => {
     try {
       const e = await sauvegardes.charger(slot);
-      await lancer(SIM.configOfSave(e.save), { slot, royaume: e.save.meta.name, roi: e.roi }, e.save);
+      await lancer(SIM.configOfSave(e.save), { slot, royaume: e.save.meta.name, roi: roiDe(e) }, e.save);
     } catch (x) {
       console.warn(x);
       toasts.montrer({ texte: T.illisible, detail: T.illisibleTexte, erreur: true, duree: 7000 });
@@ -122,7 +123,7 @@ async function creer(
   const monde = await generateWorldAsync(config, (g: GenProgress) => progres(g.ratio * 0.85, T.etapes[g.step] ?? T.generation), save?.meta.genVersion ?? GEN_VERSION);
   progres(0.88, T.images);
   await new Promise((r) => setTimeout(r, 30));
-  const sim = SIM.createGame(monde, DATA, save, { spawnEra });
+  const sim = SIM.createGame(monde, DATA, save, { spawnEra, battle: { autoResolve, estimate } });
   const vue = await createMapView(d.carte, monde, ART);
   vue.attach(sim);
   progres(1, T.images);

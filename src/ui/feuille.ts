@@ -89,6 +89,9 @@ export class Feuilles {
   tic(): void {
     const p = this.actuel;
     if (!p || this.appui) return;
+    // Une liste déroulante ou un champ ouvert se refermerait sous le doigt.
+    const actif = document.activeElement;
+    if (actif && this.corps.contains(actif) && actif.matches('select, input:not([type="range"], [type="checkbox"])')) return;
     if (this.sale) {
       this.sale = false;
       const y = this.corps.scrollTop;
@@ -122,21 +125,34 @@ export function demanderTexte(titre: string, valeur: string, max = 24): Promise<
   }, null);
 }
 
-export function dialogue<R>(titre: string, contenu: (repondre: (r: R) => void) => Node[], sinon: R): Promise<R> {
+/** Dialogues ouverts, du plus ancien au plus récent : de quoi refermer le dernier. */
+const ouverts: (() => void)[] = [];
+/** Referme le dialogue du dessus (bouton retour). Faux s'il n'y en a pas. */
+export function fermerDialogue(): boolean {
+  const f = ouverts[ouverts.length - 1];
+  f?.();
+  return f !== undefined;
+}
+
+export function dialogue<R>(titre: string, contenu: (repondre: (r: R) => void) => Node[], sinon: R, classe = ''): Promise<R> {
   return new Promise((ok) => {
     const avant = document.activeElement;
     const voile = h('div', 'voile');
     const touche = (e: KeyboardEvent): void => {
       e.stopPropagation();
-      if (e.key === 'Escape') repondre(sinon);
+      if (e.key === 'Escape' && ouverts[ouverts.length - 1] === annuler) repondre(sinon);
     };
+    const annuler = (): void => repondre(sinon);
     const repondre = (r: R): void => {
+      if (!ouverts.includes(annuler)) return;
+      ouverts.splice(ouverts.indexOf(annuler), 1);
       removeEventListener('keydown', touche, true);
       voile.remove();
       if (avant instanceof HTMLElement) avant.focus({ preventScroll: true });
       ok(r);
     };
-    const boite = h('div', 'dialogue', h('h2', '', titre), ...contenu(repondre));
+    ouverts.push(annuler);
+    const boite = h('div', `dialogue ${classe}`, h('h2', '', titre), ...contenu(repondre));
     boite.setAttribute('role', 'alertdialog');
     boite.setAttribute('aria-modal', 'true');
     boite.setAttribute('aria-label', titre);

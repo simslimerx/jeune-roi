@@ -2,7 +2,7 @@
 import type { GameSim, Res, ResCategory } from '../contracts';
 import { nomCategorie, nomRessource, texteRang } from '../data';
 import { bouton, boutonIcone, ecrire, h, icone, trace } from './dom';
-import { abrege, complet, signe } from './format';
+import { abrege, signe } from './format';
 import { grouper, tientEnLigne, type GroupeRessources } from './ressources';
 import { T } from './textes.fr';
 
@@ -61,7 +61,7 @@ export class Barre {
     ecrire(this.orMin, T.parMin(rythme(sim.goldRate().total)));
     const k = sim.kingdomSize();
     ecrire(this.pop, abrege(k.population));
-    ecrire(this.cases, T.rapport(k.tiles.used < 10_000 ? complet(k.tiles.used) : abrege(k.tiles.used), k.tiles.max < 10_000 ? complet(k.tiles.max) : abrege(k.tiles.max)));
+    ecrire(this.cases, T.rapport(abrege(k.tiles.used, 2000), abrege(k.tiles.max, 2000)));
     this.cases.classList.toggle('rouge', k.tiles.used >= k.tiles.max);
     const nom = texteRang(sim.state.rank).nom;
     if (this.rang.dataset.rang !== nom) {

@@ -1,13 +1,4 @@
-/**
- * Fonctions branchées sur leur moteur : routes, remparts, entrepôts, bateaux.
- * L'armée attend le sien.
- *
- * `moteurPret` pose à la simulation une question sans effet (rien à bâtir, id
- * inexistant) : un bouchon répond toujours « verrouille », un vrai moteur
- * répond autre chose. Pour brancher une fonction : écrire son panneau ou son
- * outil dans src/ui et remplir `ouvrir`. Le bouton s'allume alors tout seul.
- */
-import type { GameSim, Result } from '../contracts';
+/** Outils et panneaux qu'on ouvre depuis le menu ou le clavier. */
 import { texteRang } from '../data';
 import { OutilTrace } from './carte/trace';
 import type { Contexte } from './contexte';
@@ -15,14 +6,6 @@ import { panneauEntrepots } from './panneaux/entrepots';
 import { panneauBatiment } from './panneaux/ficheBatiment';
 import { panneauPorts } from './panneaux/ports';
 import { T } from './textes.fr';
-
-export interface Fonction {
-  id: keyof typeof T.fonctions;
-  icone: string;
-  moteurPret(sim: GameSim): boolean;
-  ouvrir: ((c: Contexte) => void) | null;
-}
-const pret = (r: Result<object>): boolean => r.ok || r.reason !== 'verrouille';
 
 export const ouvrirRoutes = (c: Contexte): void => c.prendreOutil(new OutilTrace(c, 'route'));
 function ouvrirRemparts(c: Contexte): void {
@@ -33,11 +16,9 @@ function ouvrirRemparts(c: Contexte): void {
 const ouvrirEntrepots = (c: Contexte): void =>
   c.feuilles.ouvrir(panneauEntrepots(c, (id) => c.feuilles.ouvrir(panneauBatiment(c, id), () => ouvrirEntrepots(c))));
 
-export const FONCTIONS: Fonction[] = [
-  { id: 'routes', icone: 'route', moteurPret: (s) => pret(s.removeRoad([])), ouvrir: ouvrirRoutes },
-  { id: 'entrepots', icone: 'entrepot', moteurPret: (s) => pret(s.setWarehouse(-1, [])), ouvrir: ouvrirEntrepots },
-  { id: 'ports', icone: 'bateau', moteurPret: (s) => pret(s.closeSeaRoute(-1)), ouvrir: (c) => c.feuilles.ouvrir(panneauPorts(c)) },
-  { id: 'remparts', icone: 'rempart', moteurPret: (s) => pret(s.buildWall([], 0)), ouvrir: ouvrirRemparts },
-  { id: 'armee', icone: 'armee', moteurPret: (s) => pret(s.recallMission(-1)), ouvrir: null },
+export const FONCTIONS: { id: keyof typeof T.fonctions; icone: string; ouvrir: (c: Contexte) => void }[] = [
+  { id: 'routes', icone: 'route', ouvrir: ouvrirRoutes },
+  { id: 'entrepots', icone: 'entrepot', ouvrir: ouvrirEntrepots },
+  { id: 'ports', icone: 'bateau', ouvrir: (c) => c.feuilles.ouvrir(panneauPorts(c)) },
+  { id: 'remparts', icone: 'rempart', ouvrir: ouvrirRemparts },
 ];
-export const utilisable = (f: Fonction, sim: GameSim): boolean => f.ouvrir !== null && f.moteurPret(sim);

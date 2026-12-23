@@ -64,7 +64,7 @@ export function cleBatiment(id: string, niveau = 1): string {
 
 /** Traits d'interface (aucun équivalent dans ART). */
 const TRACES = {
-  croix: 'M6 6l12 12M18 6L6 18', retour: 'M15 5l-7 7 7 7', suivant: 'M9 5l7 7-7 7', bas: 'M6 9l6 6 6-6', moins: 'M6 12h12', plus: 'M6 12h12M12 6v12',
+  croix: 'M6 6l12 12M18 6L6 18', retour: 'M15 5l-7 7 7 7', suivant: 'M9 5l7 7-7 7', bas: 'M6 9l6 6 6-6', valider: 'M5 12.5l5 5 9-11', moins: 'M6 12h12', plus: 'M6 12h12M12 6v12',
   pause: 'M8 5v14M16 5v14', lecture: 'M8 5l11 7-11 7z', des: 'M5 5h14v14H5zM9 9h.01M15 15h.01M12 12h.01M15 9h.01M9 15h.01',
   grille: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', crayon: 'M5 19l1-4L16 5l3 3L9 18z',
 } as const;

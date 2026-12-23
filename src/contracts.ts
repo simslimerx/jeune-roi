@@ -722,6 +722,8 @@ export interface Report {
   wounded: Troops;
   enemyBefore: Troops;
   enemyLost: Troops;
+  /** Niveau d'armes de l'ennemi (pour dessiner ses soldats dans le rapport). Facultatif : absent = 1. */
+  enemyWeaponTier?: WeaponTier;
   loot: number;
   heroXp: number;
   /** Objet trouvé par le héros, ou null. */
