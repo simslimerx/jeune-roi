@@ -9,7 +9,7 @@
  *    d'afficher la carte, et `bati`, complété en arrière-plan selon ce que la
  *    partie contient.
  */
-import { BufferImageSource, CanvasSource } from 'pixi.js';
+import { BufferImageSource, Texture, TextureSource, type WebGLRenderer } from 'pixi.js';
 import { ancre } from '../../art';
 import { TERRAIN_COUNT, type ArtApi, type ArtAtlas, type AtlasFrame, type Terrain } from '../../contracts';
 
@@ -89,152 +89,168 @@ export async function construireSols(art: ArtApi): Promise<HTMLCanvasElement> {
 
 export interface ImageAtlas { cellule: number; images: number }
 
-/** Une image déjà dessinée, avec l'endroit où la reprendre. */
-interface Morceau { f: AtlasFrame & { ax?: number; ay?: number }; source: CanvasImageSource }
-
-/** Images dessinées entre deux respirations, en chargement discret. */
-const LOT = 8;
 /** Côté maximal sûr d'une texture sur téléphone. */
 const COTE_MAX = 4096;
 /** Écart entre images, pour les mipmaps. */
 const JEU = 4;
 
+const arrondi = (v: number) => Math.ceil(v / 16) * 16;
+
+interface Etagere { y: number; h: number; x: number }
+
 /**
- * Atlas d'images posées, avec sa table de cadres. Vide au départ (tout en
- * points) ; chaque appel à `ajouter` le complète sans redessiner l'existant.
+ * Atlas d'images posées, avec sa table de cadres.
+ *
+ * La texture vit sur le GPU, à la taille prévue pour toutes les clés
+ * possibles ; chaque lot d'images y est déposé dans une place libre. Ajouter
+ * des images ne redessine et ne renvoie donc jamais les précédentes : pas
+ * d'à-coup, même avec des centaines de bâtiments.
  */
 export class AtlasImages {
-  source: CanvasSource;
+  readonly source: TextureSource;
   /** Deux lignes par image : rectangle, puis ancrage et échelle. */
-  cadres: BufferImageSource;
-  private morceaux = new Map<string, Morceau>();
-  private table = new Map<string, number>();
-  private couleurs: Uint32Array = new Uint32Array(0);
+  readonly cadres: BufferImageSource;
+  private readonly rang = new Map<string, number>();
+  private readonly pretes = new Set<string>();
+  private readonly donnees: Float32Array<ArrayBuffer>;
+  private readonly couleurs: Uint32Array;
+  private readonly nombre: number;
+  private etageres: Etagere[] = [];
+  private bande: HTMLCanvasElement | null = null;
+  private readonly reduits: HTMLCanvasElement[] = [];
+  private mini: CanvasRenderingContext2D | null = null;
 
-  constructor(private readonly art: ArtApi, private readonly tileSize: number) {
-    const vide = document.createElement('canvas');
-    vide.width = vide.height = 1;
-    this.source = this.texture(vide);
-    this.cadres = this.textureCadres(new Float32Array(8), 1);
-  }
-
-  private texture(resource: HTMLCanvasElement): CanvasSource {
-    return new CanvasSource({ resource, scaleMode: 'linear', mipmapFilter: 'linear', autoGenerateMipmaps: true, addressMode: 'clamp-to-edge' });
-  }
-  private textureCadres(resource: Float32Array<ArrayBuffer>, width: number): BufferImageSource {
-    return new BufferImageSource({ resource, width, height: 2, format: 'rgba32float', scaleMode: 'nearest', alphaMode: 'no-premultiply-alpha' });
-  }
-
-  /**
-   * Dessine les images demandées qui manquent. Avec `souffler`, le travail est
-   * découpé en petits lots entre lesquels la main est rendue : la carte reste
-   * fluide. Retourne faux si rien n'a changé.
-   */
-  async ajouter(demande: Iterable<string>, souffler?: () => Promise<void>): Promise<boolean> {
-    const cles = [...new Set(demande)].filter((k) => !this.morceaux.has(k));
-    if (!cles.length) return false;
-    const pas = souffler ? LOT : cles.length;
-    for (let i = 0; i < cles.length; i += pas) {
-      const lot = cles.slice(i, i + pas);
-      const a = await this.art.buildAtlas({ tileSize: this.tileSize, keys: lot });
-      for (const k of lot) if (a.frames[k]) this.morceaux.set(k, { f: a.frames[k]!, source: a.canvas as CanvasImageSource });
-      await souffler?.();
-    }
-    this.assembler();
-    return true;
-  }
-
-  /** Range toutes les images dans une seule texture ; les réduit un peu si elles débordent. */
-  private assembler(): void {
-    const liste = [...this.morceaux].sort((a, b) => b[1].f.h - a[1].f.h);
-    let largeur = 0, hauteur = 0, k = 1;
-    let places: { x: number; y: number; w: number; h: number }[] = [];
-    for (; ; k *= 0.92) {
-      const surface = liste.reduce((s, [, m]) => s + (m.f.w * k + JEU) * (m.f.h * k + JEU), 0);
-      largeur = Math.min(COTE_MAX, Math.max(256, Math.ceil(Math.sqrt(surface * 1.08))));
-      let x = 0, y = 0, rang = 0;
-      places = liste.map(([, m]) => {
-        const w = Math.round(m.f.w * k), h = Math.round(m.f.h * k);
-        if (x + w + JEU > largeur) { x = 0; y += rang; rang = 0; }
-        const p = { x: x + JEU / 2, y: y + JEU / 2, w, h };
-        x += w + JEU;
-        rang = Math.max(rang, h + JEU);
-        return p;
-      });
-      hauteur = y + rang;
-      if (hauteur <= COTE_MAX) break;
-    }
-    const canvas = document.createElement('canvas');
-    canvas.width = largeur;
-    canvas.height = Math.max(1, hauteur);
-    const ctx = canvas.getContext('2d')!;
-    ctx.imageSmoothingQuality = 'high';
-    liste.forEach(([cle, m], i) => {
-      const p = places[i]!;
-      ctx.drawImage(m.source, m.f.x, m.f.y, m.f.w, m.f.h, p.x, p.y, p.w, p.h);
-      const q = p.w / m.f.w;
-      // Les petits atlas de travail ne sont plus retenus : tout se reprend ici.
-      this.morceaux.set(cle, { f: { ...p, ax: (m.f.ax ?? m.f.w / 2) * q, ay: (m.f.ay ?? m.f.h) * q }, source: canvas });
-    });
-
+  /** `cles` : toutes les images que cet atlas pourra contenir un jour. */
+  constructor(private readonly renderer: WebGLRenderer, private readonly art: ArtApi, private readonly tileSize: number, cles: readonly string[]) {
     // Tri naturel : les images d'une même suite (animations, motifs d'un terrain) se suivent.
-    const cles = [...this.morceaux.keys()].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-    const n = cles.length;
-    const cadres = new Float32Array(n * 8);
-    this.table = new Map(cles.map((c, i) => [c, i]));
-    cles.forEach((c, i) => {
-      const { f } = this.morceaux.get(c)!;
-      cadres.set([f.x, f.y, f.w, f.h], i * 4);
-      // L'échelle vient de la taille voulue par le dessin, pas de la définition obtenue.
-      cadres.set([f.ax!, f.ay!, (ancre(c)?.w ?? (f.w * 64) / this.tileSize) / 64 / f.w, 0], (n + i) * 4);
+    const tri = [...cles].sort((a, c) => a.localeCompare(c, 'en', { numeric: true }));
+    tri.forEach((c, i) => this.rang.set(c, i));
+    this.nombre = Math.max(1, tri.length);
+    this.donnees = new Float32Array(this.nombre * 8);
+    this.couleurs = new Uint32Array(this.nombre).fill(0xd8c49a);
+    let surface = 0;
+    for (const c of tri) {
+      const a = ancre(c);
+      surface += (((a?.w ?? 96) * tileSize) / 64 + JEU) * (((a?.h ?? 104) * tileSize) / 64 + JEU);
+    }
+    // Marge pour les bouts d'étagère perdus.
+    const width = surface < 2e6 ? 2048 : COTE_MAX;
+    const height = Math.min(COTE_MAX, Math.max(256, arrondi((surface * 1.4) / width + 260)));
+    this.source = new TextureSource({
+      width, height, format: 'rgba8unorm', scaleMode: 'linear', mipmapFilter: 'linear', autoGenerateMipmaps: true, addressMode: 'clamp-to-edge',
     });
-    this.couleurs = couleursMoyennes(canvas, cles.map((c) => this.morceaux.get(c)!.f));
-    this.cadres.destroy();
-    this.source.destroy();
-    this.cadres = this.textureCadres(cadres, n);
-    this.source = this.texture(canvas);
+    this.cadres = new BufferImageSource({
+      resource: this.donnees, width: this.nombre, height: 2, format: 'rgba32float', scaleMode: 'nearest', alphaMode: 'no-premultiply-alpha',
+    });
   }
 
+  /** Dessine un lot et le dépose dans la texture. */
+  async ajouter(demande: Iterable<string>): Promise<void> {
+    const cles = [...new Set(demande)].filter((k) => this.rang.has(k) && !this.pretes.has(k));
+    if (!cles.length) return;
+    const src = await this.art.buildAtlas({ tileSize: this.tileSize, keys: cles });
+    const images = cles.filter((k) => src.frames[k]).map((k) => ({ cle: k, f: src.frames[k]! as AtlasFrame & { ax?: number; ay?: number } }));
+    images.sort((a, c) => c.f.h - a.f.h);
+
+    // Bandes d'une seule rangée, posées chacune sur une étagère de hauteur voisine.
+    for (let i = 0; i < images.length;) {
+      // Tout est calé sur 16 px : les réductions (mipmaps 1 à 4) tombent alors juste.
+      const h = arrondi(images[i]!.f.h + JEU);
+      let largeur = 0, n = 0;
+      const libre = this.etageres.find((e) => e.h >= h && e.h <= h * 1.25 + 1 && this.source.pixelWidth - e.x >= arrondi(images[i]!.f.w + JEU));
+      const place = libre ? this.source.pixelWidth - libre.x : this.source.pixelWidth;
+      while (i + n < images.length && largeur + images[i + n]!.f.w + JEU <= place) largeur += images[i + n++]!.f.w + JEU;
+      largeur = arrondi(largeur);
+      let e = libre;
+      if (!e) {
+        const y = this.etageres.reduce((m, t) => Math.max(m, t.y + t.h), 0);
+        if (y + h > this.source.pixelHeight) { console.warn('Atlas de carte plein'); return; }
+        this.etageres.push((e = { y, h, x: 0 }));
+      }
+      this.deposer(src.canvas as CanvasImageSource, images.slice(i, i + n), e, largeur, h);
+      e.x += largeur;
+      i += n;
+    }
+    this.cadres.update();
+  }
+
+  private deposer(img: CanvasImageSource, images: { cle: string; f: AtlasFrame & { ax?: number; ay?: number } }[], e: Etagere, largeur: number, hauteur: number): void {
+    const bande = (this.bande ??= document.createElement('canvas'));
+    bande.width = largeur; // efface aussi
+    bande.height = hauteur;
+    const ctx = bande.getContext('2d')!;
+    if (!this.mini) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 4;
+      this.mini = c.getContext('2d', { willReadFrequently: true })!;
+    }
+    let x = JEU / 2;
+    for (const { cle, f } of images) {
+      ctx.drawImage(img, f.x, f.y, f.w, f.h, x, JEU / 2, f.w, f.h);
+      const i = this.rang.get(cle)!;
+      this.donnees.set([e.x + x, e.y + JEU / 2, f.w, f.h], i * 4);
+      // L'échelle vient de la taille voulue par le dessin, pas de la définition obtenue.
+      this.donnees.set([f.ax ?? f.w / 2, f.ay ?? f.h, (ancre(cle)?.w ?? (f.w * 64) / this.tileSize) / 64 / f.w, 0], (this.nombre + i) * 4);
+      this.couleurs[i] = couleurMoyenne(this.mini, img, f);
+      this.pretes.add(cle);
+      x += f.w + JEU;
+    }
+    const tex = this.renderer.texture;
+    const gl = this.renderer.gl;
+    // Passer par une autre texture garantit que l'unité 0 est active avec la nôtre.
+    tex.bind(Texture.EMPTY, 0);
+    tex.bind(this.source, 0);
+    const premultiplie = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) as boolean;
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, gl.RGBA, gl.UNSIGNED_BYTE, bande);
+    // Réductions de cette seule bande : regénérer celles de toute la texture à chaque lot coûterait cher.
+    let source = bande;
+    for (let n = 1; n <= LOD_MAX; n++) {
+      const petit = (this.reduits[n] ??= document.createElement('canvas'));
+      petit.width = largeur >> n;
+      petit.height = hauteur >> n;
+      const c = petit.getContext('2d')!;
+      c.imageSmoothingQuality = 'high';
+      c.drawImage(source, 0, 0, petit.width, petit.height);
+      gl.texSubImage2D(gl.TEXTURE_2D, n, e.x >> n, e.y >> n, gl.RGBA, gl.UNSIGNED_BYTE, petit);
+      source = petit;
+    }
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplie);
+  }
+
+  /** Contexte WebGL perdu : la texture est vide. Retourne les clés à redessiner. */
+  vider(): string[] {
+    const cles = [...this.pretes];
+    this.pretes.clear();
+    this.etageres = [];
+    return cles;
+  }
+
+  prete(cle: string): boolean { return this.pretes.has(cle); }
   couleur(cellule: number): number { return this.couleurs[cellule] ?? 0xd8c49a; }
 
   /** Image d'une clé ; si 'cle.0', 'cle.1'... existent, c'est une animation. */
   image(cle: string): ImageAtlas | null {
-    const premiere = this.table.get(cle + '.0');
-    if (premiere !== undefined && /^[bx]\./.test(cle)) {
+    if (/^[bx]\./.test(cle) && this.pretes.has(cle + '.0')) {
       let images = 1;
-      while (this.table.get(`${cle}.${images}`) === premiere + images) images++;
-      return { cellule: premiere, images };
+      while (this.pretes.has(`${cle}.${images}`)) images++;
+      return { cellule: this.rang.get(cle + '.0')!, images };
     }
-    const c = this.table.get(cle);
-    return c === undefined ? null : { cellule: c, images: 1 };
+    return this.pretes.has(cle) ? { cellule: this.rang.get(cle)!, images: 1 } : null;
   }
 
   detruire(): void { this.source.destroy(); this.cadres.destroy(); }
 }
 
-/** Couleur moyenne de chaque image, pondérée par l'opacité : couleur du point au zoom éloigné. */
-function couleursMoyennes(canvas: HTMLCanvasElement, cadres: AtlasFrame[]): Uint32Array {
-  const out = new Uint32Array(cadres.length);
-  if (!cadres.length) return out;
-  const COL = 32;
-  const mini = document.createElement('canvas');
-  mini.width = COL * 4;
-  mini.height = Math.ceil(cadres.length / COL) * 4;
-  const ctx = mini.getContext('2d', { willReadFrequently: true })!;
-  cadres.forEach((f, i) => {
-    ctx.drawImage(canvas, f.x, f.y, f.w, f.h, (i % COL) * 4, Math.floor(i / COL) * 4, 4, 4);
-  });
-  const px = ctx.getImageData(0, 0, mini.width, mini.height).data;
-  cadres.forEach((_, i) => {
-    let r = 0, g = 0, b = 0, a = 0;
-    for (let y = 0; y < 4; y++) {
-      for (let x = 0; x < 4; x++) {
-        const k = ((Math.floor(i / COL) * 4 + y) * mini.width + (i % COL) * 4 + x) * 4;
-        const al = px[k + 3]!;
-        r += px[k]! * al; g += px[k + 1]! * al; b += px[k + 2]! * al; a += al;
-      }
-    }
-    out[i] = a ? (Math.round(r / a) << 16) | (Math.round(g / a) << 8) | Math.round(b / a) : 0xd8c49a;
-  });
-  return out;
+/** Couleur moyenne d'une image, pondérée par l'opacité : couleur du point au zoom éloigné. */
+function couleurMoyenne(ctx: CanvasRenderingContext2D, img: CanvasImageSource, f: AtlasFrame): number {
+  ctx.clearRect(0, 0, 4, 4);
+  ctx.drawImage(img, f.x, f.y, f.w, f.h, 0, 0, 4, 4);
+  const px = ctx.getImageData(0, 0, 4, 4).data;
+  let r = 0, g = 0, b = 0, a = 0;
+  for (let k = 0; k < 64; k += 4) {
+    const al = px[k + 3]!;
+    r += px[k]! * al; g += px[k + 1]! * al; b += px[k + 2]! * al; a += al;
+  }
+  return a ? (Math.round(r / a) << 16) | (Math.round(g / a) << 8) | Math.round(b / a) : 0xd8c49a;
 }

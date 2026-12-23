@@ -295,9 +295,14 @@ void main() {
       if (aNous) {
         poser(vec3(1.0, 0.86, 0.45), mix(0.28, 0.10, detail));
         if ((drap & 8) != 0) {
-          // Case touchée par un raid : braises qui rougeoient.
-          float h = step(0.5, fract((p.x + p.y) * 1.5));
-          poser(vec3(0.85, 0.22, 0.08), (0.3 + 0.12 * sin(uTemps * 3.0)) * (0.6 + 0.4 * h));
+          // Case ravagée par un raid : voile rougeâtre irrégulier, comme de la cendre chaude.
+          float n = texture(uBruit, p * 0.19).r;
+          float dehors = 9.0;   // fondu vers les cases intactes : pas de marches nettes
+          if ((int(octets(uEtat, c + ivec2(0, -1)).r) & 8) == 0) dehors = min(dehors, fr.y);
+          if ((int(octets(uEtat, c + ivec2(1, 0)).r) & 8) == 0) dehors = min(dehors, 1.0 - fr.x);
+          if ((int(octets(uEtat, c + ivec2(0, 1)).r) & 8) == 0) dehors = min(dehors, 1.0 - fr.y);
+          if ((int(octets(uEtat, c + ivec2(-1, 0)).r) & 8) == 0) dehors = min(dehors, fr.x);
+          poser(vec3(0.62, 0.10, 0.06), (0.17 + 0.20 * n + 0.03 * sin(uTemps * 2.0)) * smoothstep(0.0, 0.7, dehors + 0.4 * (n - 0.5)));
         }
       } else {
         poser(vec3(0.30, 0.30, 0.34), 0.24); // terres libres un peu éteintes : le royaume ressort
@@ -461,7 +466,7 @@ void main() {
 `;
 
 /** Genres d'instances de la couche de sprites (attribut iImage.z). */
-export const GENRE = { batiment: 0, lieu: 1, lueur: 2, ecusson: 3, carre: 4, anneau: 5, mobile: 6, fanion: 7, decor: 8, fumee: 9 } as const;
+export const GENRE = { batiment: 0, lieu: 1, lueur: 2, ecusson: 3, carre: 4, anneau: 5, mobile: 6, fanion: 7, decor: 8, fumee: 9, mur: 10, chantier: 11 } as const;
 
 /**
  * Sprites instanciés. Une image est posée par son ancrage (le pied) sur le
@@ -506,13 +511,15 @@ void main() {
   float k = max(1.0, mini / (taille.x * z));    // agrandissement pour rester lisible
   vec2 s = taille * z * k;                      // px CSS
   float image = 1.0;
+  bool mur = genre == ${GENRE.mur};
+  if (mur) image = aImage ? smoothstep(8.0, 12.0, taille.x * z) : 0.0;
   if (genre == ${GENRE.batiment}) {
     image = smoothstep(8.0, 12.0, s.x);
     if (image < 1.0) alpha *= smoothstep(1.6, 3.2, z);
   } else if (genre == ${GENRE.lieu} || genre == ${GENRE.mobile}) image = smoothstep(11.0, 15.0, s.x);
   else if (genre == ${GENRE.decor}) alpha *= smoothstep(13.0, 19.0, z);
   if (!aImage) image = 0.0;
-  if (image <= 0.0 && !forme) s = vec2(genre == ${GENRE.batiment} ? max(0.8 * z, 1.8) : min(s.x, s.y));
+  if (image <= 0.0 && !forme && !mur && genre != ${GENRE.chantier}) s = vec2(genre == ${GENRE.batiment} ? max(0.8 * z, 1.8) : min(s.x, s.y));
 
   // Centre du quadrilatère, en cases.
   vec2 centre = iPosition;
@@ -522,6 +529,14 @@ void main() {
     centre = aImage ? milieu + (natif - milieu) / k : milieu;
     if (genre == ${GENRE.batiment}) centre = mix(milieu, centre, image);
   }
+  if (mur && image < 1.0) {
+    // Trait de mur, calé sur la case : jamais plus fin que 1,5 px au zoom éloigné.
+    image = 0.0;
+    s = vec2(z);
+    centre = iPosition - vec2(0.0, 0.5);
+    alpha *= smoothstep(1.2, 2.4, z);
+  }
+  if (genre == ${GENRE.chantier}) { s = vec2(0.8 * z); centre = iPosition - vec2(0.0, 0.5); image = 0.0; alpha *= smoothstep(1.6, 3.2, z); }
   if (genre == ${GENRE.fumee}) {
     // Volute qui monte, grossit et s'efface ; aucune mise à jour côté JavaScript.
     float t = fract(uTemps * 0.22 + iImage.w);
@@ -610,6 +625,29 @@ void main() {
     couleur = mix(c, vec4(0.16, 0.09, 0.05, 1.0), mat) * vAlpha * smoothstep(12.0, 20.0, taille / uDpr);
     return;
   }
+  if (genre > 9.5 && vInfo.y <= 0.0) {
+    vec2 q = d * vTaille;                  // px réels depuis le centre
+    if (genre < 10.5) {                    // segment de mur : trait vers les voisins murés
+      int m = int(vCouleur.a + 0.5);
+      float e = 9999.0;
+      if (m == 0) e = length(q);
+      if ((m & 1) != 0) e = min(e, length(vec2(q.x, max(q.y, 0.0))));
+      if ((m & 2) != 0) e = min(e, length(vec2(min(q.x, 0.0), q.y)));
+      if ((m & 4) != 0) e = min(e, length(vec2(q.x, min(q.y, 0.0))));
+      if ((m & 8) != 0) e = min(e, length(vec2(max(q.x, 0.0), q.y)));
+      float l = max(0.13 * taille, 0.8 * uDpr);
+      float bord = 1.0 - smoothstep(l, l + 1.0, e);
+      float coeur = 1.0 - smoothstep(l * 0.62 - 0.5, l * 0.62 + 0.5, e);
+      couleur = vec4(mix(vCouleur.rgb * 0.45, vCouleur.rgb, coeur), 1.0) * bord * vAlpha;
+      return;
+    }
+    // Bâtiment en cours de dessin : petite maison brune, discrète.
+    vec2 u = q / R;
+    float corps = step(abs(u.x), 0.42) * step(-0.05, u.y) * step(u.y, 0.5);
+    float toit = step(abs(u.x), 0.62 * (u.y + 0.62) / 0.6) * step(u.y, -0.02) * step(-0.62, u.y);
+    couleur = vec4(mix(vec3(0.62, 0.47, 0.31), vec3(0.42, 0.25, 0.15), toit), 1.0) * max(corps, toit) * 0.75 * vAlpha;
+    return;
+  }
   c = vec4(0.0);
   if (vInfo.y > 0.0) c = textureLod(uAtlas, vRect.xy + vUv * vRect.zw, vInfo.x) * vInfo.y;
   if (vInfo.y < 1.0) {                     // point : disque cerné de sombre
@@ -619,6 +657,7 @@ void main() {
     float coeur = cerne < 0.3 ? 1.0 : 1.0 - smoothstep(R - cerne - 0.7, R - cerne + 0.3, r);
     c += vec4(mix(vec3(0.12, 0.07, 0.04), vCouleur.rgb, coeur), 1.0) * plein * (1.0 - vInfo.y);
   }
+  if (genre > 8.5 && genre < 9.5) c.rgb *= vCouleur.rgb;   // fumée : claire, ou sombre après un raid
   if (genre < 0.5 && vCouleur.a > 1.5 && vInfo.y > 0.0) {
     // Insigne de niveau : une pastille d'or par niveau, au pied du bâtiment.
     float n = min(5.0, vCouleur.a);

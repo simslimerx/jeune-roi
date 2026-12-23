@@ -1,7 +1,7 @@
 /**
  * Mesure du rendu de carte dans Chromium headless.
- *   node tests/map-view.perf.mjs [http://localhost:5181/jeune-roi/] [paramètres d'URL]
- * Ex. : node tests/map-view.perf.mjs http://localhost:5181/jeune-roi/ "seed=7"
+ *   node tests/map-view.perf.mjs [http://localhost:5181/jeune-roi/carte.html] [paramètres d'URL]
+ * Ex. : node tests/map-view.perf.mjs http://localhost:5181/jeune-roi/carte.html "seed=7"
  *
  * Le rendu y est LOGICIEL (SwiftShader) : les images/s n'ont rien à voir avec
  * un vrai GPU. Le chiffre utile est `js` : coût JavaScript par image.
@@ -12,9 +12,9 @@ import { createRequire } from 'node:module';
 // Playwright est installé globalement : require suit NODE_PATH, pas import.
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const base = process.argv[2] ?? 'http://localhost:5181/jeune-roi/';
+const base = process.argv[2] ?? 'http://localhost:5181/jeune-roi/carte.html';
 const extra = process.argv[3] ?? 'seed=7';
-const dossier = process.env.CAPTURES ?? '/tmp/claude-0/s/863575754736/scratchpad/view2/';
+const dossier = process.env.CAPTURES ?? '/tmp/claude-0/s/863575754736/scratchpad/view3/';
 mkdirSync(dossier, { recursive: true });
 
 const PROFILS = [
@@ -65,6 +65,11 @@ for (const p of PROFILS) {
   // Conditions cibles, test automatique avec défilement.
   await page.goto(`${base}?${extra}&perf`);
   await page.waitForFunction(() => window.visionneuse?.mesures, null, { timeout: 180_000 });
+  const pendant = await page.evaluate(() => window.visionneuse.mesures.map((m) => m.frameMs.toFixed(2)).join(' / '));
+  console.log(`  js pendant le chargement des images : ${pendant} ms`);
+  // Régime établi : on recommence quand tous les bâtiments sont dessinés.
+  await page.waitForTimeout(25_000);
+  await page.evaluate(async () => { window.durees.length = 0; window.visionneuse.mesures = await window.visionneuse.lancer(); });
   const mesures = await page.evaluate(() => window.visionneuse.mesures);
   for (const m of mesures) {
     console.log(`  ${m.niveau.padEnd(6)} zoom ${m.zoom.toFixed(2).padStart(5)} : ${m.fps.toFixed(1).padStart(5)} img/s (logiciel), js ${m.frameMs.toFixed(2)} ms, ${m.drawCalls} dessins`);
@@ -74,7 +79,7 @@ for (const p of PROFILS) {
     const l = window.durees.filter((d) => d > 0.05).sort((a, b) => a - b);
     return { p95: l[Math.floor(l.length * 0.95)], max: l[l.length - 1] };
   });
-  console.log(`  js sur tout le test : 95e centile ${cent.p95.toFixed(2)} ms, pire image ${cent.max.toFixed(1)} ms (mise en place de la partie comprise)`);
+  console.log(`  js sur tout le test : 95e centile ${cent.p95.toFixed(2)} ms, pire image ${cent.max.toFixed(1)} ms en régime établi`);
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${dossier}${p.nom}-resultat.png` });
   await page.evaluate(() => { document.getElementById('resultat').hidden = true; });

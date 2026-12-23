@@ -19,7 +19,6 @@ export class CoucheSprites {
   private readonly tampon: Buffer;
   private readonly geometrie: Geometry;
   private capacite: number;
-  private readonly shader: Shader;
   nombre = 0;
 
   constructor(uniforms: UniformGroup, atlas: AtlasImages, capacite = 256) {
@@ -41,17 +40,11 @@ export class CoucheSprites {
       indexBuffer: new Uint16Array([0, 1, 2, 0, 2, 3]),
     });
     programme ??= GlProgram.from({ vertex: SPRITE_VERTEX, fragment: SPRITE_FRAGMENT, name: 'carte-sprites' });
-    const shader = (this.shader = new Shader({
+    const shader = new Shader({
       glProgram: programme, resources: { carte: uniforms, uAtlas: atlas.source, uCadres: atlas.cadres },
-    }));
+    });
     this.mesh = new Mesh({ geometry: this.geometrie as never, shader: shader as never });
     this.mesh.visible = false;
-  }
-
-  /** À appeler quand l'atlas vient d'être chargé : ses textures ont changé. */
-  rebrancher(atlas: AtlasImages): void {
-    this.shader.resources.uAtlas = atlas.source;
-    this.shader.resources.uCadres = atlas.cadres;
   }
 
   /** Garantit la place pour n instances (en gardant le contenu). */

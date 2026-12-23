@@ -13,7 +13,7 @@ import {
 import 'pixi.js/mesh';
 import {
   MAP_SIZE, SiteKind, SiteState,
-  type ArtApi, type Camera, type DragMode, type GameSim, type GameState, type MapView, type MapViewEvents, type Mission, type WorldData,
+  type ArtApi, type Camera, type DragMode, type GameSim, type GameState, type MapView, type MapViewEvents, type WorldData,
 } from '../../contracts';
 import { AtlasImages, construireSols } from './atlas';
 import { CameraCarte } from './camera';
@@ -44,7 +44,9 @@ const mesures = new WeakMap<MapView, () => MesuresVue>();
 export const mesuresDe = (vue: MapView): MesuresVue => mesures.get(vue)!();
 
 /** Images chargées avant l'affichage : motifs, lieux, bateaux, gisements, décors animés. */
-const CLES_DECOR = /^[msndx]\./;
+const CLES_DECOR = /^([msndx]\.|b\.camp$)/;
+/** Images du royaume, dessinées au fur et à mesure des besoins. */
+const CLES_BATI = /^([bw]\.|x\.fumee)/;
 /** Pixels par case dans les atlas d'images : 96 sur écran dense, 64 sinon. */
 const DEFINITION = 96;
 
@@ -91,12 +93,13 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
   const definition = dpr > 1 ? DEFINITION : 64;
   surProgres(0.05);
   // Les deux atlas se dessinent en même temps : l'essentiel du travail est hors du fil principal.
-  const decor = new AtlasImages(art, definition);
+  const clesDecor = art.keys().filter((k) => CLES_DECOR.test(k));
+  const decor = new AtlasImages(renderer, art, definition, clesDecor);
   let faits = 0;
   const unDePlus = () => surProgres(0.05 + 0.3 * ++faits);
   const [sols] = await Promise.all([
     construireSols(art).then((c) => (unDePlus(), c)),
-    decor.ajouter(art.keys().filter((k) => CLES_DECOR.test(k))).then(unDePlus),
+    decor.ajouter(clesDecor).then(unDePlus),
   ]);
   await souffler();
   const donnees = new DonneesCases(world);
@@ -106,7 +109,7 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
   surProgres(0.9);
   await souffler();
   /** Bâtiments et remparts : en points de couleur jusqu'à la fin du chargement. */
-  const bati = new AtlasImages(art, definition);
+  const bati = new AtlasImages(renderer, art, definition, art.keys().filter((k) => CLES_BATI.test(k)));
   const texture = (
     resource: Uint8Array<ArrayBuffer>, format: 'rgba8unorm' | 'r8unorm' | 'rg8unorm',
     taille: number, scaleMode: 'nearest' | 'linear', mipmaps = false, addressMode: 'clamp-to-edge' | 'repeat' = 'clamp-to-edge',
@@ -173,7 +176,7 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
   scene.addChild(terrain, ...motifs.meshes, voile, ...couches.map((c) => c.mesh));
   const bateaux = new RenduBateaux(cBateaux, decor);
   const etiquettes = new CalqueEtiquettes(container, world);
-  const troupes = new RenduTroupes(cTroupes, decor, art);
+  const troupes = new RenduTroupes(cTroupes, decor, art, world);
   const trafic = new Trafic(cTrafic, decor, donnees.etat, bruit);
   const mini = new MiniCarte(world, art, lointain);
 
@@ -187,7 +190,6 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
   let detruit = false;
   let lieuxSales = true;
   let bateauxSales = false;
-  let missions: readonly Mission[] = [];
   let missionsSales = false;
   let anneau: Parameters<MapView['setRing']>[0] = null;
   let fantome: Parameters<MapView['setGhost']>[0] = null;
@@ -197,6 +199,7 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
   const batSales = new Set<number>();
   let batTous = false;
   let gardesSales = false;
+  let versionRaid = 0;
 
   const ecouteurs: { [K in keyof MapViewEvents]?: Set<(p: MapViewEvents[K]) => void> } = {};
   const emettre = <K extends keyof MapViewEvents>(ev: K, p: MapViewEvents[K]) => {
@@ -238,7 +241,7 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
         const x = t % N, y = Math.floor(t / N);
         salir({ x0: x, y0: y, x1: x, y1: y });
       }
-      batiments.tout(state);
+      batiments.tout(state, donnees.ravagees);
       batTous = false;
       batSales.clear();
       lieuxSales = true;
@@ -251,6 +254,10 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
         mini.salir(t);
       }
       rects.length = 0;
+      if (donnees.versionRaid !== versionRaid) {
+        versionRaid = donnees.versionRaid;
+        batTous = true; // fumées, à l'image suivante
+      }
       lieuxSales = true; // des lieux ont pu être découverts
       salete = true;
     }
@@ -265,11 +272,10 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
       bateauxSales = false;
       salete = true;
     }
-    if (missionsSales && sim) {
+    if ((missionsSales || troupes.aRelire(performance.now())) && sim) {
       // Facultatif : la fausse partie du test de charge n'a pas d'armée.
-      missions = (sim as Partial<GameSim>).missions?.() ?? [];
+      troupes.relire((sim as Partial<GameSim>).missions?.() ?? [], performance.now());
       missionsSales = false;
-      if (!missions.length) cTroupes.valider(0);
       salete = true;
     }
     if (aideSale) {
@@ -387,7 +393,7 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
       mode[2] = animations ? 1 : 0;
       mode[3] = state ? 1 : 0;
       if (bateaux.presents) bateaux.avancer(u.uTemps as number, state?.tileFlags ?? null);
-      if (missions.length) troupes.avancer(missions);
+      if (troupes.presentes) troupes.avancer(debut);
       if (animations) trafic.avancer(Math.min(0.5, (maintenant - dernierRendu) / 1000), state?.tileFlags ?? null, v, cam.largeur, cam.hauteur);
       dernierRendu = maintenant;
       motifs.avancer(v, cam.largeur, cam.hauteur);
@@ -419,66 +425,105 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
 
   let batiChargeMs = -1;
   /**
-   * Images du royaume, à partir du premier attach() : d'abord ce qui est déjà
-   * posé, puis tous les bâtiments au stade 1. Les stades supérieurs et les
-   * remparts ne viennent que lorsque la partie en contient (en attendant, le
-   * stade inférieur est affiché avec un insigne).
+   * Images du royaume, à partir du premier attach(), par lots minuscules
+   * glissés entre les images : d'abord ce qui est à l'écran, puis le reste de
+   * ce que la partie contient, puis, dans les temps morts, tous les bâtiments
+   * au stade 1 et la palissade, pour que rien ne tarde à la pose.
    */
   const existantes = new Set(art.keys());
-  /** Une clé et ses images d'animation. */
+  /** Une clé et ses images d'animation ; 'w.<n>' : un niveau de rempart entier et les gardes. */
+  const suites = new Map<string, string[]>();
   const suite = (cle: string): string[] => {
-    const out = existantes.has(cle) ? [cle] : [];
-    for (let i = 0; existantes.has(`${cle}.${i}`); i++) out.push(`${cle}.${i}`);
+    let out = suites.get(cle);
+    if (out) return out;
+    if (/^w\.[123]$/.test(cle)) out = [...existantes].filter((k) => k.startsWith(cle + '.') || k.startsWith('w.garde.'));
+    else {
+      out = existantes.has(cle) ? [cle] : [];
+      for (let i = 0; existantes.has(`${cle}.${i}`); i++) out.push(`${cle}.${i}`);
+    }
+    suites.set(cle, out);
     return out;
   };
-  const murs = [...existantes].filter((k) => k.startsWith('w.'));
-  const respirer = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 30)));
+  /** Images par lot : 3 tiennent dans une image d'écran, même sur un téléphone lent. Si c'est l'affichage qui freine, on groupe davantage. */
+  let LOT = 3;
+  const image1 = () => new Promise<void>((ok) => requestAnimationFrame(() => setTimeout(ok, 0)));
+  const tempsMort = () => new Promise<void>((ok) => {
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(() => ok(), { timeout: 250 });
+    else setTimeout(ok, 60);
+  });
   let batiOccupe = false;
-  let premierAttach = true;
-  const manquantes = new Set<string>();
+  let lots = 0;
+  let dernierLot = 0;
+  let derniereReprise = 0;
+  /** Demandes en attente : ce que la partie contient, et ce qui peut attendre. */
+  const voulues = new Set<string>();
+  const plusTard = new Set<string>();
+  const enAttente = (c: string) => suite(c).some((k) => !bati.prete(k));
   const completerBati = async () => {
     if (batiOccupe) return;
     batiOccupe = true;
     try {
-      await respirer(); // la carte s'affiche d'abord
-      await respirer();
+      await image1(); // la carte s'affiche d'abord
+      await image1();
       const debut = performance.now();
-      while (!detruit && (manquantes.size || premierAttach)) {
-        // Le premier lot va au plus vite (la partie s'ouvre) ; la suite se glisse entre les images.
-        const demande = [...manquantes];
-        manquantes.clear();
-        const vite = premierAttach;
-        if (vite) {
-          premierAttach = false;
-          demande.push(...suite('x.fumee'));
-          for (const k of existantes) if (/^b\.[^@.]+(\.\d+)?$/.test(k)) manquantes.add(k);
+      while (!detruit && (voulues.size || plusTard.size)) {
+        if (renderer.context.isLost) { await tempsMort(); continue; }
+        const v = cam.vue;
+        const l = cam.largeur / v.zoom / 2 + 1, h = cam.hauteur / v.zoom / 2 + 1;
+        const ecran = state && batiments ? batiments.clesVisibles(state, v.x - l, v.y - h, v.x + l, v.y + h).filter(enAttente) : [];
+        const file = ecran.length ? ecran : voulues.size ? [...voulues] : [...plusTard];
+        if (!ecran.length && batiChargeMs < 0) {
+          batiChargeMs = performance.now() - debut;
+          derniereReprise = 0; // montrer tout de suite les derniers
         }
-        const change = await bati.ajouter(demande, vite ? undefined : respirer);
-        if (detruit) return bati.detruire();
-        if (batiChargeMs < 0) batiChargeMs = performance.now() - debut;
-        if (change) {
-          for (const c of [cBatiments, cAide]) c.rebrancher(bati);
-          batiments?.oublierImages();
-          batTous = true;
-          aideSale = true;
+        const maintenant = performance.now();
+        LOT = ecran.length && maintenant - dernierLot > 160 && lots > 1 ? Math.min(7, LOT + 1) : Math.max(3, LOT - 1);
+        dernierLot = maintenant;
+        const lot: string[] = [];
+        for (const c of file) {
+          const reste = suite(c).filter((k) => !bati.prete(k));
+          if (reste.length <= LOT - lot.length || !lot.length) lot.push(...reste.slice(0, LOT));
+          if (!enAttente(c) || reste.length === 0) { voulues.delete(c); plusTard.delete(c); }
+          if (lot.length >= LOT) break;
         }
-        await respirer();
+        if (lot.length) {
+          await bati.ajouter(lot);
+          if (detruit) return bati.detruire();
+          // Une image impossible à dessiner ne doit pas être redemandée sans fin.
+          for (const k of lot) if (!bati.prete(k)) { existantes.delete(k); suites.clear(); }
+          // Réécrire les bâtiments coûte ~1 ms : au plus 5 fois par seconde pendant le chargement.
+          lots++;
+          if (performance.now() - derniereReprise > (ecran.length ? 200 : 1000)) {
+            derniereReprise = performance.now();
+            batiments?.oublierImages();
+            batTous = true;
+            aideSale = fantome !== null || aideSale;
+          }
+        }
+        // Rendre la main entre deux lots : le navigateur dessine ou répond au doigt s'il en a besoin.
+        await (ecran.length || voulues.size ? new Promise<void>((ok) => setTimeout(ok, 0)) : tempsMort());
       }
     } finally {
       batiOccupe = false;
+      batiments?.oublierImages();
+      batTous = true;
     }
   };
+  const lancerBati = () => { completerBati().catch((e: unknown) => console.error('Images des bâtiments indisponibles', e)); };
   /** Appelé par le rendu des bâtiments quand il lui faut une image pas encore dessinée. */
-  const demandees = new Set<string>();
   const reclamer = (cle: string): boolean => {
-    const cles = cle === 'w' ? murs : suite(cle);
-    if (!cles.length) return false;
-    if (demandees.has(cle)) return true; // une seule tentative par image
-    demandees.add(cle);
-    for (const k of cles) manquantes.add(k);
-    if (manquantes.size) completerBati().catch((e: unknown) => console.error('Images des bâtiments indisponibles', e));
+    if (!suite(cle).length) return false;
+    if (enAttente(cle)) { voulues.add(cle); lancerBati(); }
     return true;
   };
+  // Les textures d'images n'ont pas de copie côté processeur : on les redessine si le contexte revient.
+  canvas.addEventListener('webglcontextrestored', () => {
+    void decor.ajouter(decor.vider()).then(() => { lieuxSales = true; });
+    for (const k of bati.vider()) voulues.add(k.replace(/\.\d+$/, (m) => (k.startsWith('b.') ? '' : m)));
+    batiments?.oublierImages();
+    batTous = true;
+    lancerBati();
+  });
   surProgres(1);
 
   const vuePublique: MapView = {
@@ -488,6 +533,10 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
       state = s.state;
       batiments = new RenduBatiments(cBatiments, bati, s, reclamer);
       const bat = batiments;
+      voulues.add('x.fumee');
+      plusTard.add('w.1');
+      for (const k of existantes) if (/^b\.[^@.]+$/.test(k)) plusTard.add(k);
+      lancerBati();
       donnees.estPorte = (tile) => bat.estPorte(s.state, tile);
       batTous = true;
       gardesSales = true;

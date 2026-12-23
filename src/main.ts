@@ -1,6 +1,7 @@
 /**
  * Visionneuse de carte (étape 1). Paramètres d'URL :
  *   ?seed=123  graine      ?dev  monde factice      ?perf  test de charge automatique
+ *   ?partie    vraie partie (moteur du jeu, en triche) avec une garnison en marche
  */
 import { ART } from './art';
 import { SiteKind, WORLD_PRESETS, type GenProgress, type MapView, type WorldConfig, type WorldData } from './contracts';
@@ -158,6 +159,15 @@ async function demarrer(): Promise<void> {
   // Accès pour tests/map-view.perf.mjs.
   const outils = { mesuresDe, vue, monde, preparer, lancer, generation, creation, mesures: null as Mesure[] | null };
   (window as unknown as { visionneuse: typeof outils }).visionneuse = outils;
+  if (params.has('partie')) {
+    const { creerPartieVraie } = await import('./map/view/partieVraie');
+    const vraie = creerPartieVraie(monde);
+    vue.attach(vraie.sim);
+    miniSale = true;
+    vraie.vitesse = 5;
+    vraie.envoyer();
+    (window as unknown as { partieVraie: typeof vraie }).partieVraie = vraie;
+  }
   if (params.has('perf')) outils.mesures = await lancer();
 }
 

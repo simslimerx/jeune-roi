@@ -150,6 +150,10 @@ export class DonneesCases {
   readonly brume = new Uint8Array(TILE_COUNT);
   readonly calques = new Uint8Array(TILE_COUNT);
   private state: GameState | null = null;
+  /** Cases sous l'effet d'un raid. */
+  readonly ravagees = new Set<number>();
+  /** Augmente quand `ravagees` change. */
+  versionRaid = 0;
   /** Une porte de rempart laisse passer la route : les routes s'y raccordent. */
   estPorte: (tile: number) => boolean = () => false;
   private readonly listesCalques: (Int32Array | null)[] = [null, null, null, null];
@@ -253,6 +257,12 @@ export class DonneesCases {
         const f = flags ? flags[i]! & 15 : TileFlag.Revealed;
         const g = guardOf[i]!;
         const gb = g >= 0 ? garde[g]! : 0;
+        const raid = f & TileFlag.Raided;
+        if (raid ? !this.ravagees.has(i) : (etat[o]! & TileFlag.Raided) !== 0) {
+          if (raid) this.ravagees.add(i);
+          else this.ravagees.delete(i);
+          this.versionRaid++;
+        }
         etat[o] = f | gb;
         let route = 0, front = 0, frontGarde = 0, niveau = 0;
         if (flags) {
