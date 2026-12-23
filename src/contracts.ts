@@ -14,6 +14,7 @@
  *   src/ui/      Interface   (panneaux DOM, contrôles, tutoriel, assemblage de l'appli)
  *   src/art/     Images      (SVG par code, atlas)
  *   src/audio/   Son         (Web Audio)
+ *   src/catalogue/ Catalogue (page catalogue.html et aide en jeu ; lit data + art, ne recopie rien)
  *   tests/       Tests       (robot joueur, tests, performance)
  *
  * Règles d'import : sim n'importe que contracts + data. map n'importe que
@@ -1147,6 +1148,7 @@ export interface ArtAtlas {
  *   't.<terrain>.<v>'   tuile de terrain, terrain = 0..9, v = 0..3 (variantes), carrée, bord à bord
  *   'd.<deposit>'       marque de gisement 1..9, fond transparent, posée sur la tuile
  *   'b.<id>'            bâtiment (id de BuildingDef), fond transparent
+ *   'b.<id>@<n>'        le même bâtiment au niveau n >= 2 (plus grand, plus riche) ; absent => 'b.<id>' avec un insigne de niveau
  *   'b.<id>.<n>'        image d'animation n = 0..k d'un bâtiment animé (facultatif)
  *   's.<kind>.<etat>'   lieu : kind = village|camp|fort|capitale|legende|tresor|cratere ; etat = 0 (neutre/hostile) | 1 (à nous)
  *   's.village.<1..5>'  village rallié selon son niveau

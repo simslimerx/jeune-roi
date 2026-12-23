@@ -280,4 +280,15 @@ L'ajout de lieux en cours de partie est prévu dans les contrats et la sauvegard
 
 Une 32e ressource, facile et disponible tôt : les **Armes en bois** (gourdins, lances et arcs simples). Fabriquées avec des planches seulement, dans un petit atelier peu coûteux, débloqué au rang Village. Débit par minute comme les autres. Elles deviennent le premier niveau d'armes, avant le fer. L'ordre complet passe à 7 niveaux : bois, fer, cuir, acier, argent, acier de Damas, Fer céleste. Elles permettent d'avoir une petite armée de lanciers et d'archers dès le début, avec du pain seulement, sans vivres salés, pour battre les camps de bandits faciles. Quand les armes en fer sont actives, elles ne doivent pas devenir inutiles : elles servent à équiper les garnisons contre les raids et dans au moins une recette d'entrepôt, par exemple armes en bois + pain + laine = **Milice**.
 
+## Ajout 9 : le catalogue illustré
+
+Un catalogue illustré, à voir le plus tôt possible.
+
+1. Dès que les premières images et les données existent, publier une page de catalogue sur GitHub Pages, à l'adresse https://simslimerx.github.io/jeune-roi/catalogue.html, sans attendre que le jeu soit jouable, et prévenir quand elle est en ligne.
+2. Elle montre avec leur vraie image du jeu : les 32 ressources, tous les bâtiments et leurs niveaux, les terrains, les 5 stades de village, les bateaux, les soldats et les 7 niveaux d'armes.
+3. Chaque fiche indique le nom, une courte description, le rang de déblocage, le coût, ce qui est produit et utilisé par minute, où construire, et les liens vers les ressources ou bâtiments reliés (fabriqué avec, sert à).
+4. Filtres par catégorie et recherche, lisible au doigt sur téléphone.
+5. Le même catalogue est accessible dans le jeu comme aide, sans révéler les recettes d'entrepôt non découvertes.
+6. Il lit les données de src/data et les images de src/art, sans rien recopier à la main, pour rester toujours à jour. Une image pas encore faite est indiquée « À venir ».
+
 **Conséquences sur le mandat initial** : partout où il est écrit « 20 ressources », lire « 32 ressources » ; les armes ont 7 niveaux (le Fer céleste, niveau 7, reste facultatif). Le critère de fin devient : « les 32 ressources, les recettes, les améliorations, la navigation et les niveaux d'armes fonctionnent et servent à quelque chose ». Le robot doit aussi coloniser au moins une île et soumettre la capitale insulaire.

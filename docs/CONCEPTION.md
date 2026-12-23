@@ -150,3 +150,13 @@ Déblocage étalé sur les 7 rangs (proposition, à affiner par la Conception) :
 - Cibles : 60 images/s sur PC, 30 sur téléphone moyen avec 100 000 cases possédées et 5 000 bâtiments ; génération en moins de 10 s.
 - Textes en français, hors du code : chaque module garde les siens dans un fichier `textes.fr.ts` (`src/data/textes.fr.ts` pour le contenu du jeu, `src/ui/textes.fr.ts` pour l'interface).
 - Clés d'images : voir `ArtApi` dans les contrats.
+
+## 11. Catalogue illustré
+
+- Page autonome `catalogue.html` (publiée à `/jeune-roi/catalogue.html`) et même contenu dans le jeu comme aide. Code dans `src/catalogue/`.
+- Montre avec leur vraie image : les 32 ressources, tous les bâtiments et leurs niveaux, les terrains, les 5 stades de village, les bateaux, les soldats et les 7 niveaux d'armes.
+- Chaque fiche : nom, courte description, rang de déblocage, coût, production et réservation par minute, où construire, liens « fabriqué avec » et « sert à » vers les fiches reliées.
+- Filtres par catégorie et recherche, lisible au doigt sur téléphone (zones de 44 px).
+- **Lit `src/data` et `src/art` directement**, rien n'est recopié à la main. Une image absente (`ART.svg(clé) === ''`) est marquée « À venir ».
+- Dans le jeu, les recettes d'entrepôt non découvertes ne sont pas révélées (indice seulement). La page publique ne montre que les recettes connues d'avance et les indices des autres.
+- API : `mountCatalogue(container, { discoveredRecipes?: string[], rank?: Rank })`.
