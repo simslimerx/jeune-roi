@@ -130,6 +130,8 @@ export const MAX_REALMS = 20;
 export interface WorldData {
   /** Réglages demandés. Les nombres réels de lieux sont dans `sites` (le générateur respecte exactement capitals, et villages/camps sauf impossibilité géographique). */
   config: WorldConfig;
+  /** Version du générateur (MapGenApi.GEN_VERSION) qui a produit ce monde. */
+  genVersion: number;
   /** Graine réellement utilisée (= config.seed, ou une graine dérivée si la vérification a exigé une nouvelle tentative ; toujours la même pour un même config). */
   seed: number;
   size: number; // = MAP_SIZE
@@ -167,11 +169,18 @@ export interface GenProgress {
 
 /** Fourni par src/map/. generateWorld est pur (Node et worker). */
 export interface MapGenApi {
-  generateWorld(config: WorldConfig, onProgress?: (p: GenProgress) => void): WorldData;
+  /** genVersion omis = version courante. */
+  generateWorld(config: WorldConfig, onProgress?: (p: GenProgress) => void, genVersion?: number): WorldData;
   /** Lance la génération dans un Web Worker. */
-  generateWorldAsync(config: WorldConfig, onProgress?: (p: GenProgress) => void): Promise<WorldData>;
+  generateWorldAsync(config: WorldConfig, onProgress?: (p: GenProgress) => void, genVersion?: number): Promise<WorldData>;
   /** Voir EraSpawner. */
   spawnEra: EraSpawner;
+  /**
+   * Version du générateur. Toute retouche qui change le monde produit pour un
+   * même WorldConfig DOIT l'augmenter et garder l'ancienne version appelable :
+   * la sauvegarde ne contient que les réglages et cette version (SaveMeta.genVersion).
+   */
+  GEN_VERSION: number;
 }
 
 /** Nombre maximal de lieux ajoutés en cours de partie (Ères) : les tableaux par lieu de GameState ont cette marge. */
@@ -182,8 +191,8 @@ export const MAX_ADDED_SITES = 400;
  * Fonction pure et déterministe (graine = world.seed + era) : ne modifie rien,
  * retourne les nouveaux lieux (capitales, avec quelques forts et camps autour),
  * `id` déjà numérotés à la suite de world.sites.
- * Règles : jamais sur une case possédée ni à moins de `minGap` cases d'une case
- * possédée ; zones gardées sans chevauchement avec les zones existantes ; chaque
+ * Règles : jamais sur une case possédée ni à moins de 12 cases (au-delà du rayon
+ * de garde) d'une case possédée ; zones gardées sans chevauchement avec les zones existantes ; chaque
  * capitale atteignable par terre ou par mer ; `capitals` peut être réduit (même
  * à 0) faute de place. Le moteur (src/sim) inscrit ensuite ces lieux dans
  * world.sites, world.siteAt et world.guardOf, et les enregistre dans la sauvegarde.
@@ -193,6 +202,8 @@ export type EraSpawner = (
   tileFlags: Uint8Array,
   era: number,
   capitals: number,
+  /** Origine des rivaux (EraDef.origin) : 'mer' préfère côtes et îles. Sans elle, l'origine alterne selon `era`. */
+  origin?: 'rebelles' | 'mer' | 'lointains',
 ) => Site[];
 
 // ───────────────────────── État des cases ─────────────────────────
@@ -1310,6 +1321,8 @@ export interface SaveMeta {
   slot: string;
   name: string;
   config: WorldConfig;
+  /** Version du générateur de carte qui a produit ce monde. */
+  genVersion: number;
   savedAt: number; // Date.now()
   gameTime: number;
   rank: Rank;
