@@ -1,7 +1,7 @@
 // Planche de style : montre le catalogue et un paysage assemblé comme le fera la carte.
 import { TERRAIN_COUNT, type ArtAtlas } from '../contracts';
-import { ANCIEN } from './ancien';
 import type { CadreAncre } from './atlas';
+import { IDS_BATIMENTS } from './batiments';
 import { ART, ancre, clesPar } from './index';
 import { hasard } from './outils';
 import { ROYAUME_COULEURS, TERRAIN_NOMS, hex } from './palette';
@@ -84,7 +84,7 @@ const CARTE = [
 const LARG = 20, HAUT = 12;
 const terrainEn = (x: number, y: number): number => parseInt(CARTE[Math.max(0, Math.min(HAUT - 1, y))]![Math.max(0, Math.min(LARG - 1, x))]!, 16);
 const OBJETS: [number, number, string][] = [
-  [6, 4, 'b.chateau@2'], [3, 3, 'b.ferme@2'], [2, 5, 'b.moulin@2'], [8, 2, 'b.bucheron@2'], [2, 10, 'b.port@2'], [5, 8, 's.village.3'], [9, 5, 'b.camp'],
+  [6, 4, 'b.chateau@2'], [3, 3, 'b.ferme@3'], [2, 5, 'b.moulin@3'], [8, 2, 'b.bucheron@3'], [2, 10, 'b.port@3'], [5, 8, 's.village.3'], [9, 5, 'b.camp'],
   [13, 9, 's.village.0'], [17, 7, 's.camp.0'], [12, 3, 's.fort.0'], [14, 8, 's.capitale.0'], [16, 2, 's.cratere.0'],
   [13, 5, 'd.1'], [10, 5, 'd.9'], [5, 6, 'n.barque'], [1, 1, 'n.barque'],
 ];
@@ -181,18 +181,23 @@ function grille(atlas: ArtAtlas, cols: number, ligs: number, T: number, css: num
   return c;
 }
 
-const NIVEAUX: [string, string, [string, string, string]][] = [
-  ['chateau', 'Château', ['Donjon et enceinte basse', 'Quatre tours, logis et hautes courtines', 'Citadelle royale, châtelet et toit doré']],
-  ['camp', 'Camp militaire', ['Campement de toile', 'Camp fortifié : palissade et miradors', 'Forteresse de pierre']],
-  ['bucheron', 'Bûcheron', ['Souche et hache sous un auvent', 'Cabane de rondins et réserve de bois', 'Exploitation forestière, hangar et chariot']],
-  ['ferme', 'Ferme', ['Chaumière et petit champ', 'Maison à colombages et grange', 'Domaine à étage, grande grange, pigeonnier']],
-  ['moulin', 'Moulin', ['Moulin sur pivot, en planches', 'Moulin-tour maçonné', 'Grand moulin à galerie et réserve']],
-  ['port', 'Port', ['Ponton et cabane', 'Quai de pierre, entrepôt et grue', 'Grand port, halle à étage et tour-fanal']],
+const NIVEAUX: [string, string, string[]][] = [
+  ['chateau', 'Château (3 niveaux)', ['Donjon et enceinte basse', 'Quatre tours, logis et hautes courtines', 'Citadelle royale, châtelet et toit doré']],
+  ['camp', 'Camp militaire (3 niveaux)', ['Campement de toile', 'Camp fortifié : palissade et miradors', 'Forteresse de pierre']],
+  ['bucheron', 'Bûcheron', ['Souche, hache et premiers rondins', 'Auvent et réserve de bois', 'Cabane de rondins', 'Grande maison forestière', 'Exploitation : hangar, tour et chariot']],
+  ['ferme', 'Ferme', ['Abri et lopin de blé', 'Chaumière et champ', 'Colombages et grange', 'Maison à étage, grange de tuiles', 'Domaine, pigeonnier et charrette']],
+  ['moulin', 'Moulin', ['Petit moulin sur pivot', 'Moulin sur pivot', 'Moulin-tour', 'Tour de pierre et réserve', 'Grand moulin à galerie']],
+  ['port', 'Port', ['Ponton', 'Ponton et cabane', 'Quai, entrepôt et grue', 'Halle à étage', 'Grand port et tour-fanal']],
+  ['boulangerie', 'Boulangerie', ['Abri et four', 'Fournil de planches', 'Maison à colombages', 'Boulangerie de pierre à étage', 'Grande boulangerie à tourelle']],
+  ['mine-fer', 'Mine de fer', ['Trou étayé', 'Galerie boisée', 'Rails et cabanon', 'Portail de pierre et chevalement', 'Grande mine, tour et bannière']],
 ];
+
+const stade = (id: string, n: number): string => (n === 1 ? `b.${id}` : `b.${id}@${n}`);
 
 async function main(): Promise<void> {
   const debut = performance.now();
-  const atlas = await ART.buildAtlas();
+  // La planche n'a besoin que de la carte, des remparts et des routes en atlas.
+  const atlas = await ART.buildAtlas({ keys: [...clesPar('t.', 'g.', 'm.', 'd.', 's.', 'w.', 'r.', 'x.', 'n.'), ...['chateau', 'ferme', 'moulin', 'bucheron', 'port', 'camp'].flatMap((i) => clesPar(`b.${i}`))] });
   const duree = Math.round(performance.now() - debut);
   const mobile = window.innerWidth < 700;
   const large = mobile ? 900 : 1168;
@@ -211,43 +216,41 @@ async function main(): Promise<void> {
   petits.append(plat);
   monde.append(petits);
 
-  const cmp = section('Avant et maintenant', 'À gauche le premier style (aplats), à droite le nouveau rendu peint.');
-  const gc = el('div', 'cartes');
-  for (const [cle, neuf, nom] of [['b.chateau', 'b.chateau', 'Château'], ['b.ferme', 'b.ferme', 'Ferme'], ['t.6.0', 't.6.0', 'Forêt'], ['t.8.0', 't.8.0', 'Montagne'], ['u.lancier.0.2', 'u.lancier.0.2', 'Lancier']] as const) {
-    const c = el('div', 'carte');
-    const l = el('div', 'rang');
-    const v = new Image(104, 104);
-    v.src = 'data:image/svg+xml,' + encodeURIComponent(ANCIEN[cle]!);
-    v.alt = `${nom}, ancien style`;
-    l.append(v, el('span', 'fleche', '→'), image(neuf, neuf.startsWith('b.') ? 92 : 104));
-    c.append(el('b', '', nom), l);
-    gc.append(c);
-  }
-  cmp.append(gc);
-
   const niv = section('Les niveaux de chaque bâtiment', 'Une ligne par bâtiment, toujours sur le même sol : c’est la structure qui évolue. En petit sous chaque niveau : la taille sur téléphone (cases de 32 et 24 px).');
   for (const [id, nom, etapes] of NIVEAUX) {
     const l = el('div', 'niveaux');
     l.append(el('h3', '', nom));
     etapes.forEach((texte, i) => {
       if (i) l.append(el('span', 'fleche', '→'));
-      const cle = i ? `b.${id}@${i + 1}` : `b.${id}`;
+      const cle = stade(id, i + 1);
       const f = el('figure');
       const p = el('div', 'rang');
-      p.append(pose(cle, 32, 5), pose(cle, 24, 5));
-      f.append(pose(cle, mobile ? 56 : 136, 5), el('figcaption', '', `Niveau ${i + 1}`), el('small', '', texte), p);
+      p.append(...(mobile && etapes.length > 3 ? [] : [pose(cle, 32, 5)]), pose(cle, 24, 5));
+      f.append(pose(cle, etapes.length > 3 ? (mobile ? 36 : 110) : mobile ? 56 : 136, 5), el('figcaption', '', `Niveau ${i + 1}`), el('small', '', texte), p);
       l.append(f);
     });
     niv.append(l);
   }
 
-  const div = section('Le même bâtiment sur différents terrains', 'Ce ne sont pas des niveaux : la même ferme de niveau 2, posée sur six sols, à 64, 32 et 24 px par case.');
+  const tous = section('Tous les bâtiments', `${IDS_BATIMENTS.length} bâtiments, stades 1 à 5 de gauche à droite (3 pour le château et le camp, 1 pour la Forge céleste).`);
+  const gt = el('div', 'cartes serre');
+  for (const id of IDS_BATIMENTS) {
+    const c = el('div', 'carte');
+    const l = el('div', 'bande');
+    l.style.background = `url("${ART.dataUrl('g.5.0')}") 0 0 / 40px`;
+    for (let n = 1; ancre(stade(id, n)); n++) l.append(image(stade(id, n), mobile ? 40 : 42));
+    c.append(el('small', '', id), l);
+    gt.append(c);
+  }
+  tous.append(gt);
+
+  const div = section('Le même bâtiment sur différents terrains', 'Ce ne sont pas des niveaux : la même ferme de niveau 3, posée sur six sols, à 64, 32 et 24 px par case.');
   const gd = el('div', 'rang large');
   for (const t of [4, 5, 6, 7, 8, 1]) {
     const f = el('figure');
     const p = el('div', 'rang');
-    p.append(pose('b.ferme@2', 32, t), pose('b.ferme@2', 24, t));
-    f.append(pose('b.ferme@2', 64, t), el('figcaption', '', TERRAIN_NOMS[t]!), p);
+    p.append(pose('b.ferme@3', 32, t), pose('b.ferme@3', 24, t));
+    f.append(pose('b.ferme@3', 64, t), el('figcaption', '', TERRAIN_NOMS[t]!), p);
     gd.append(f);
   }
   div.append(gd);
@@ -267,19 +270,23 @@ async function main(): Promise<void> {
   }
   ter.append(g);
 
-  const uni = section('Soldats', 'Niveaux d’armes 1 (bois), 2 (fer) et 7 (fer céleste). En haut le joueur, en bas l’ennemi.');
-  for (const camp of [0, 1]) {
-    const l = el('div', 'rang bas');
-    for (const u of ['lancier', 'archer', 'cavalier']) for (const k of [1, 2, 7]) {
-      const cle = `u.${u}.${camp}.${k}`;
-      const f = el('figure');
-      const p = el('div', 'rang bas');
-      p.append(pose(cle, 32, 5), pose(cle, 24, 5));
-      f.append(pose(cle, 92, 5), el('small', '', `${u} ${k}`), p);
-      l.append(f);
+  const uni = section('Soldats', 'Six unités, niveaux d’armes 1 à 7 : bois, fer, cuir, acier, argent, Damas, fer céleste. À gauche le joueur, à droite l’ennemi. Dessous, à 24 px.');
+  const gu = el('div', 'cartes larges');
+  for (const u of ['lancier', 'epeiste', 'archer', 'eclaireur', 'cavalier', 'siege']) for (const camp of [0, 1]) {
+    const c = el('div', 'carte');
+    for (const t of [mobile ? 36 : 58, 24]) {
+      const l = el('div', 'rang bas');
+      for (let k = 1; k <= 7; k++) l.append(pose(`u.${u}.${camp}.${k}`, u === 'cavalier' || u === 'siege' ? t * 0.85 : t, 5));
+      c.append(l);
     }
-    uni.append(l);
+    gu.append(c);
   }
+  uni.append(gu);
+
+  const her = section('Le héros et ses objets', 'La couleur de l’anneau et les points donnent la rareté : commun, rare, épique, légendaire.');
+  const lh = el('div', 'rang bas');
+  for (const k of clesPar('h.')) { const f = el('figure'); f.append(image(k, k === 'h.roi' ? 96 : 60), image(k, 24)); lh.append(f); }
+  her.append(lh);
 
   const lie = section('Lieux', 'Le village, de l’abandon à la cité, puis les autres lieux.');
   const vl = el('div', 'rang bas');
@@ -289,23 +296,44 @@ async function main(): Promise<void> {
     vl.append(f);
   }
   const al = el('div', 'rang bas');
-  for (const [k, nom, t] of [['s.camp.0', 'Camp de bandits', 6], ['s.fort.0', 'Fort', 7], ['s.capitale.0', 'Capitale rivale', 5], ['s.cratere.0', 'Cratère de météorite', 8]] as const) {
+  for (const [k, nom, t] of [['camp', 'Camp de bandits', 6], ['fort', 'Fort', 7], ['capitale', 'Capitale rivale', 5], ['cratere', 'Cratère', 8], ['legende', 'Lieu légendaire', 5], ['tresor', 'Trésor', 1]] as const) {
     const f = el('figure');
-    f.append(pose(k, mobile ? 90 : 128, t), el('small', '', nom), pose(k, 24, t));
+    const l = el('div', 'rang');
+    l.append(pose(`s.${k}.0`, mobile ? 52 : 70, t), pose(`s.${k}.1`, mobile ? 52 : 70, t));
+    const p = el('div', 'rang');
+    p.append(pose(`s.${k}.0`, 24, t), pose(`s.${k}.1`, 24, t));
+    f.append(l, el('small', '', `${nom} : avant, après`), p);
     al.append(f);
   }
   lie.append(vl, al);
 
-  const gis = section('Gisements et barque');
+  const gis = section('Gisements et bateaux', 'Barque, marchand et navire de guerre, niveaux 1 à 3.');
   const gl = el('div', 'rang bas');
   ['Fer', 'Charbon', 'Argile', 'Sel', 'Pierre', 'Diamants', 'Argent', 'Fer céleste', 'Gemmes'].forEach((nom, i) => {
     const f = el('figure');
     f.append(pose(`d.${i + 1}`, 72, i === 3 ? 1 : i === 2 ? 5 : 8), el('small', '', nom), pose(`d.${i + 1}`, 24, i === 3 ? 1 : i === 2 ? 5 : 8));
     gl.append(f);
   });
-  const fb = el('figure');
-  fb.append(pose('n.barque', 72, 0), el('small', '', 'Barque'), pose('n.barque', 24, 0));
-  gl.append(fb);
+  const bl = el('div', 'rang bas');
+  for (const k of clesPar('n.')) { const f = el('figure'); f.append(pose(k, 72, 0), pose(k, 24, 0)); bl.append(f); }
+  gis.append(bl);
+
+  const rou = section('Routes, ponts et décors', 'Chemin de terre, route de pierre, voie royale ; ponts et grands ponts ; charrette, marcheur, troupe, fumée et étendard.');
+  const reseau = [[6, 10, 14, 12, 0], [5, 0, 5, 7, 8], [7, 10, 15, 13, 0], [3, 10, 11, 9, 0]];
+  const lr = el('div', 'rang bas');
+  for (const n of [1, 2, 3]) {
+    const c = grille(atlas, 5, 4, 64, mobile ? 300 : 280, (x, y) => `g.5.${(x + y * 3) % 4}`);
+    const cx = c.getContext('2d')!;
+    reseau.forEach((l, y) => l.forEach((m, x) => { if (m) poser(cx, atlas, `r.${n}.${m}`, x + 0.5, y + 1, 64); }));
+    poser(cx, atlas, 'x.charrette', 1.5, 2.55, 64, 0.62);
+    poser(cx, atlas, 'x.marcheur', 3.6, 2.6, 64, 0.5);
+    lr.append(c);
+  }
+  const lp = el('div', 'rang bas');
+  for (const n of [1, 2, 3]) for (const k of clesPar(`r.${n}.pont`, `r.${n}.grandpont`)) lp.append(pose(k, mobile ? 48 : 60, k.includes('grand') ? 10 : 3));
+  const lx = el('div', 'rang bas');
+  for (const k of clesPar('x.')) lx.append(pose(k, 56, 5));
+  rou.append(lr, lp, lx);
   gis.append(gl);
 
   // Enceinte fermée 6 × 5 : porte au sud (v) et à l'est (h), tours en haut.
@@ -316,8 +344,8 @@ async function main(): Promise<void> {
     const mur = (x: number, y: number): boolean => x >= 0 && x < 6 && y >= 0 && y < 5 && (x === 0 || x === 5 || y === 0 || y === 4);
     for (let y = 0; y < 5; y++) for (let x = 0; x < 6; x++) {
       const p = (k: string): void => poser(ctx, atlas, k, x + 0.5, y + 1.4, T);
-      if (y === 2 && x === 2) p(niveau === 1 ? 'b.moulin' : `b.moulin@${niveau}`);
-      if (y === 2 && x === 4) poser(ctx, atlas, niveau === 1 ? 'b.ferme' : `b.ferme@${niveau}`, 4, 3.7, T, 0.9);
+      if (y === 2 && x === 2) p(stade('moulin', niveau * 2 - 1));
+      if (y === 2 && x === 4) poser(ctx, atlas, stade('ferme', niveau * 2 - 1), 4, 3.7, T, 0.9);
       if (!mur(x, y)) continue;
       const m = (mur(x, y - 1) ? 1 : 0) | (mur(x + 1, y) ? 2 : 0) | (mur(x, y + 1) ? 4 : 0) | (mur(x - 1, y) ? 8 : 0);
       p(x === 3 && y === 4 ? `w.${niveau}.porte.v` : x === 5 && y === 2 ? `w.${niveau}.porte.h` : `w.${niveau}.${m}`);
@@ -355,7 +383,7 @@ async function main(): Promise<void> {
 
   const canevas = atlas.canvas as HTMLCanvasElement;
   canevas.className = 'atlas';
-  section('Atlas', `${Object.keys(atlas.frames).length} images, ${canevas.width} × ${canevas.height} px, construit en ${duree} ms.`).append(canevas);
+  section('Atlas de la planche', `${ART.keys().length} images au catalogue ; ici ${Object.keys(atlas.frames).length} images, ${canevas.width} × ${canevas.height} px, construit en ${duree} ms.`).append(canevas);
   document.body.dataset.pret = '1';
 }
 

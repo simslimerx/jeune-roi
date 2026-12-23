@@ -122,7 +122,8 @@ export interface Face { o: Pt; u: Pt; v: Pt }
 /** Dessine dans le repère d'une face (fenêtres, portes) : (0, 0) = coin haut gauche. */
 export function surFace({ o, u, v }: Face, dessin: (w: number, h: number) => string): string {
   const w = Math.hypot(...u), h = Math.hypot(...v);
-  return groupe(dessin(w, h), `matrix(${[u[0] / w, u[1] / w, v[0] / h, v[1] / h].map((q) => q.toFixed(3)).join(' ')} ${n(o[0])} ${n(o[1])})`);
+  // stroke="none" : une matière n'hérite jamais du contour d'un groupe `encre`.
+  return `<g stroke="none" transform="matrix(${[u[0] / w, u[1] / w, v[0] / h, v[1] / h].map((q) => q.toFixed(3)).join(' ')} ${n(o[0])} ${n(o[1])})">${dessin(w, h)}</g>`;
 }
 const coins = ({ o, u, v }: Face): Pt[] => [o, [o[0] + u[0], o[1] + u[1]], [o[0] + u[0] + v[0], o[1] + u[1] + v[1]], [o[0] + v[0], o[1] + v[1]]];
 const FILET = 'stroke="#3b2618" stroke-width=".8" stroke-linejoin="round"';
@@ -363,3 +364,7 @@ export const cristal = (x: number, y: number, h: number, l: number, penche = 0):
   const S: Pt = [x + penche, y - h], g: Pt = [x - l, y - h * 0.55 + penche * 0.1], d: Pt = [x + l, y - h * 0.62], bg: Pt = [x - l * 0.6, y], bd: Pt = [x + l * 0.6, y];
   return poly([S, d, bd, [x, y + 1], bg, g], vertical([0, '#efe8ff'], [0.4, C.celeste], [1, '#4b31a8']), 'stroke="#2c1a66" stroke-width="1"') + poly([S, [x - l * 0.1, y - h * 0.5], [x, y + 1], bg, g], '#e6dcff', `${SC} fill-opacity=".55"`) + trait(`M${n(S[0])} ${n(S[1])}L${n(x - l * 0.1)} ${n(y - h * 0.5)}L${n(x)} ${n(y)}`, '#ffffff', 0.6, 'stroke-opacity=".7"');
 };
+
+/** Bouclier rond à umbo, centré en (x, y). */
+export const bouclierRond = (x: number, y: number, r: number, c: string, metal: string): string =>
+  cercle(x, y, r, c) + decoupe(`M${n(x - r)} ${n(y)}a${n(r)} ${n(r)} 0 1 0 ${n(2 * r)} 0a${n(r)} ${n(r)} 0 1 0 ${n(-2 * r)} 0Z`, rect(x - r * 0.22, y - r, r * 0.44, 2 * r, metal, SC) + rect(x - r, y - r * 0.22, 2 * r, r * 0.44, metal, SC)) + cercle(x, y, r * 0.94, 'none', `stroke="${contour(metal)}" stroke-width="${n(r * 0.2)}"`) + cercle(x, y, r * 0.94, 'none', `stroke="${metal}" stroke-width="${n(r * 0.12)}"`) + cercle(x, y, r * 0.3, C.acier, 'stroke-width=".9"') + ellipse(x - r * 0.08, y - r * 0.1, r * 0.1, r * 0.07, '#ffffff', SC);

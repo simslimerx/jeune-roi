@@ -1686,7 +1686,10 @@ export interface ArtAtlas {
  *                       v = 0..5), plus grand que la case et ancré en bas : semé par le rendu avec un décalage aléatoire
  *   'd.<deposit>'       marque de gisement 1..9, fond transparent, posée sur la tuile
  *   'b.<id>'            bâtiment (id de BuildingDef), fond transparent
- *   'b.<id>@<n>'        le même bâtiment au niveau n >= 2 (plus grand, plus riche) ; absent => 'b.<id>' avec un insigne de niveau
+ *   'b.<id>@<n>'        le même bâtiment au stade n = 2..5 (la structure évolue ; 3 stades pour château et camp)
+ *   'b.<id>@<n>.<k>'    image d'animation k d'un stade (moulin, scierie) ; 'n.<ship>@2', '@3' : bateau amélioré
+ *   En plus d'ART, src/art/index.ts exporte ancre(cle) / ancres (point d'ancrage et taille en unités, 64 = une case),
+ *   clesPar(...prefixes) (atlas partiels) et verifierArt() (clés manquantes par rapport aux données).
  *   'b.<id>.<n>'        image d'animation n = 0..k d'un bâtiment animé (facultatif)
  *   's.<kind>.<etat>'   lieu : kind = camp|fort|capitale|legende|tresor|cratere ; etat = 0 (neutre/hostile) | 1 (à nous / soumis).
  *                       Bannière neutre : le rendu ajoute un fanion teinté avec realmColor pour forts et capitales.

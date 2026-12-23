@@ -1,13 +1,16 @@
 // Lieux 's.<kind>.<etat>' (96 × 104, ancrés comme les bâtiments) et marques de gisement 'd.<deposit>'.
 import { Deposit } from '../contracts';
-import { H, L } from './batiments';
+import { embleme } from './icones';
 import {
-  P, boite, caisse, colombage, corps, cour, creneaux3d, crepi, cristal, drapeau3d, faceX, faceY, fenetre, flamme, fut, maconnerie, meurtriere, ombre, palissade, pavillon, porte, rien, semer, surFace, tente, tourCarree, tourRonde, tuiles, chaume,
+  P, banniere, boite, caisse, colombage, corps, cour, creneaux3d, crepi, cristal, drapeau, drapeau3d, faceX, faceY, fenetre, flamme, fut, maconnerie, meurtriere, ombre, palissade, pavillon, planches, porte, rien, semer, surFace, tente, tourCarree, tourRonde, tuiles, chaume, type Matiere,
 } from './kit';
 import { VERTS, feuillage, rocher, touffe } from './motifs';
 import { C } from './palette';
-import { SC, baton, carre, cercle, chemin, contour, doux, eclaire, ellipse, fonce, groupe, hasard, image, n, ombreSol, poly, rect, tache, trait, vertical, type Famille, type Pt } from './outils';
+import { cube, etincelle, taille, tas } from './pierres';
+import { SC, baton, carre, cercle, chemin, contour, doux, eclaire, ellipse, fonce, groupe, hasard, image, n, ombreSol, poly, rect, tache, trait, vertical, type Famille } from './outils';
 
+/** Même format que les bâtiments. */
+const L = 96, H = 104;
 const NEUTRE = '#d9c9a2';
 
 type Couv = string | 'chaume';
@@ -50,6 +53,14 @@ function village(niv: number): string {
     (g ? drapeau3d(e, e, hm + 19, 7, C.or, 0.9) + drapeau3d(-e, e, hm + 17, 7, C.or, 0.9) : '');
 }
 
+/** Camp de bandits soumis : feu éteint, une tente claire, l'étendard du roi. */
+function campSoumis(): string {
+  semer(96);
+  const [fx, fy] = P(4, 14);
+  return cour(40, 18, '#a99a70') + palissade(-21, -20, -6, -21, 7) + tente(-16, -15, 16, 15, 16, '#e6dcc0', C.azur) + corps(4, -16, 14, 13, 8, 9, 'y', planchesClaires(), chaume(), (w, h) => porte(w / 2 - 2.5, h, 5, 7), rien) + drapeau3d(-2, 2, 0, 40, C.azur, 1.5) + ellipse(fx, fy, 6, 2.8, '#5d5650', 'stroke-width=".9"') + trait(`M${fx - 5} ${fy + 1}L${fx + 5} ${fy - 1.2}M${fx - 5} ${fy - 1.2}L${fx + 5} ${fy + 1}`, C.boisSombre, 2) + caisse(-14, 9, 0, 7) + caisse(-8, 11, 0, 6) + embleme('or', ...P(16, 11), 0.32) + touffe(...P(-20, 16), 6, '#6d8a3a', hasard(5));
+}
+const planchesClaires = (): Matiere => planches(C.boisClair);
+
 /** Camp de bandits : tentes de peaux, feu, totem au crâne, pieux de travers. */
 function campBandits(): string {
   semer(92);
@@ -61,26 +72,26 @@ function campBandits(): string {
 }
 
 /** Fort : tours carrées, cour, bannière neutre (le rendu ajoute la couleur du royaume). */
-function fort(): string {
+function fort(anous: boolean): string {
   semer(93);
-  const c = '#a19a8d', e = 20;
+  const c = anous ? '#c3b9a4' : '#a19a8d', e = 20;
   return cour(46, 21, '#a99a78') + ombre(0, 0, 44, 20) + boite(-e, -e, 0, 2 * e, 4, 12, maconnerie(c)) + boite(-e, -e, 0, 4, 2 * e, 12, maconnerie(c)) + tourCarree(-e - 3, -e - 3, 10, 21, c) + tourCarree(e - 7, -e - 3, 10, 20, c) + tourCarree(-e - 3, e - 7, 10, 20, c) +
-    corps(-9, -12, 20, 15, 14, 10, 'x', maconnerie('#b5ab98'), tuiles('#6e6156'), (w) => fenetre(4, 4) + fenetre(w - 7, 4), (w) => fenetre(w / 2 - 1.3, 4)) + drapeau3d(-1, 4, 0, 44, NEUTRE, 1.4) +
-    boite(-e, e - 4, 0, 2 * e, 4, 12, maconnerie(c)) + creneaux3d(-e, e - 4, 12, 2 * e, 4, c) + surFace(faceY(-e, e, 0, 2 * e, 12), (w, h) => porte(w / 2 - 3.5, h, 7, 9.5) + meurtriere(w * 0.32, 4) + meurtriere(w * 0.66, 4)) + boite(e - 4, -e, 0, 4, 2 * e, 12, maconnerie(c)) + creneaux3d(e - 4, -e, 12, 4, 2 * e, c) + surFace(faceX(e, -e, 0, 2 * e, 12), (w) => meurtriere(w * 0.4, 4) + meurtriere(w * 0.65, 4)) + tourCarree(e - 7, e - 7, 10, 21, c);
+    corps(-9, -12, 20, 15, 14, 10, 'x', maconnerie('#b5ab98'), tuiles(anous ? C.ardoise : '#6e6156'), (w) => fenetre(4, 4) + fenetre(w - 7, 4), (w) => fenetre(w / 2 - 1.3, 4)) + drapeau3d(-1, 4, 0, 44, anous ? C.azur : NEUTRE, 1.4) +
+    boite(-e, e - 4, 0, 2 * e, 4, 12, maconnerie(c)) + creneaux3d(-e, e - 4, 12, 2 * e, 4, c) + surFace(faceY(-e, e, 0, 2 * e, 12), (w, h) => porte(w / 2 - 3.5, h, 7, 9.5) + (anous ? banniere(w * 0.2, 2, 4, 8, C.azur, C.or) + banniere(w * 0.76, 2, 4, 8, C.azur, C.or) : '') + meurtriere(w * 0.32, 4) + meurtriere(w * 0.66, 4)) + boite(e - 4, -e, 0, 4, 2 * e, 12, maconnerie(c)) + creneaux3d(e - 4, -e, 12, 4, 2 * e, c) + surFace(faceX(e, -e, 0, 2 * e, 12), (w) => meurtriere(w * 0.4, 4) + meurtriere(w * 0.65, 4)) + tourCarree(e - 7, e - 7, 10, 21, c);
 }
 
 /** Capitale rivale : cité close, palais à coupole d'or, toits prune. */
-function capitale(): string {
+function capitale(anous: boolean): string {
   semer(94);
-  const mur = '#b9a68c', P1 = '#6d4a63', e = 22;
+  const mur = anous ? '#d6c9ab' : '#b9a68c', P1 = anous ? '#3a639c' : '#6d4a63', P2 = anous ? C.tuile : '#8a5a50', e = 22;
   return cour(47, 22, '#a8987a') + ombre(0, 0, 47, 22) + tourRonde(-e, -e, 0, 4.6, 20, mur, P1) + boite(-e, -e, 0, 2 * e, 3, 11, maconnerie(mur)) + boite(-e, -e, 0, 3, 2 * e, 11, maconnerie(mur)) +
-    logis(-19, -14, 1, P1, 'y') + logis(10, -20, 1.05, '#8a5a50', 'x') + tourRonde(e, -e, 0, 4.6, 18, mur, P1) + tourRonde(-e, e, 0, 4.6, 18, mur, P1) +
+    logis(-19, -14, 1, P1, 'y') + logis(10, -20, 1.05, P2, 'x') + tourRonde(e, -e, 0, 4.6, 18, mur, P1) + tourRonde(-e, e, 0, 4.6, 18, mur, P1) +
     // Palais.
     boite(-11, -11, 0, 22, 20, 26, maconnerie(eclaire(mur, 0.25))) + surFace(faceY(-11, 9, 0, 22, 26), (w) => [0.18, 0.5, 0.82].map((k) => fenetre(w * k - 1.5, 6, 3, 7)).join('')) + surFace(faceX(11, -11, 0, 20, 26), (w) => fenetre(w * 0.3 - 1.5, 6, 3, 7) + fenetre(w * 0.7 - 1.5, 6, 3, 7)) + creneaux3d(-12, -12, 26, 24, 22, eclaire(mur, 0.2)) +
     fut(0, -1, 27, 7, 9, eclaire(mur, 0.3)) + coupole(...P(0, -1, 36), 10.5, 15) + tourRonde(-10, 8, 22, 2.8, 14, mur, C.or, 9) + tourRonde(10, -10, 22, 2.8, 14, mur, C.or, 9) +
-    logis(-18, 8, 1, '#8a5a50', 'x') + logis(12, 2, 1, P1, 'y') + logis(1, 12, 0.95, P1, 'x') +
+    logis(-18, 8, 1, P2, 'x') + logis(12, 2, 1, P1, 'y') + logis(1, 12, 0.95, P1, 'x') +
     boite(-e, e - 3, 0, 2 * e, 3, 12, maconnerie(mur)) + creneaux3d(-e, e - 3, 12, 2 * e, 3, mur, 2.3) + boite(e - 3, -e, 0, 3, 2 * e, 12, maconnerie(mur)) + creneaux3d(e - 3, -e, 12, 3, 2 * e, mur, 2.3) +
-    boite(-7, e - 4, 0, 14, 5, 17, maconnerie(mur)) + surFace(faceY(-7, e + 1, 0, 14, 17), (w, h) => porte(w / 2 - 4, h, 8, 11)) + creneaux3d(-8, e - 5, 17, 16, 7, mur) + tourRonde(e, e, 0, 5, 19, mur, P1);
+    boite(-7, e - 4, 0, 14, 5, 17, maconnerie(mur)) + surFace(faceY(-7, e + 1, 0, 14, 17), (w, h) => porte(w / 2 - 4, h, 8, 11)) + creneaux3d(-8, e - 5, 17, 16, 7, mur) + tourRonde(e, e, 0, 5, 19, mur, P1) + (anous ? drapeau3d(e, e, 31, 7, C.or, 1) + drapeau3d(-e, e, 29, 7, C.or, 1) : '');
 }
 /** Coupole dorée à côtes, sommée d'une boule. */
 const coupole = (x: number, y: number, r: number, h: number): string =>
@@ -88,7 +99,7 @@ const coupole = (x: number, y: number, r: number, h: number): string =>
   trait(`M${n(x - r * 0.45)} ${n(y + r * 0.36)}Q${n(x - r * 0.6)} ${n(y - h * 0.6)} ${n(x)} ${n(y - h)}Q${n(x + r * 0.6)} ${n(y - h * 0.6)} ${n(x + r * 0.45)} ${n(y + r * 0.36)}`, C.orSombre, 0.9) + trait(`M${n(x - r * 0.72)} ${n(y - 1)}Q${n(x - r * 0.75)} ${n(y - h * 0.55)} ${n(x - r * 0.25)} ${n(y - h * 0.85)}`, '#fff6d0', 1.6, 'stroke-opacity=".8"') + baton(`M${n(x)} ${n(y - h)}v-5`, C.or, 1) + cercle(x, y - h - 6, 1.8, C.orClair, 'stroke-width=".7"');
 
 /** Cratère de météorite : cuvette brûlée, lèvre de roche, éclats lumineux. */
-function cratere(): string {
+function cratere(anous: boolean): string {
   const r = hasard(95);
   const X = 48, Y = 74;
   return (
@@ -98,40 +109,37 @@ function cratere(): string {
     [[-31, -4, 5], [-22, -11, 4.5], [20, -12, 5], [31, -5, 5.5]].map(([a, b, t]) => rocher(X + a!, Y + b!, t!, '#6f6078', r)).join('') +
     cristal(X - 11, Y + 6, 24, 5, -5) + cristal(X + 12, Y + 6, 28, 5.5, 5) + cristal(X, Y + 9, 48, 8, 1) + cristal(X - 5, Y + 11, 13, 3.4, -3) + cristal(X + 7, Y + 11, 15, 3.6, 3) +
     [[-28, 11, 5], [-12, 17, 4], [16, 16, 5], [30, 9, 4.4]].map(([a, b, t]) => rocher(X + a!, Y + b!, t!, '#7d6d88', r)).join('') +
-    trait(`M${X - 27} ${Y - 38}v6M${X - 30} ${Y - 35}h6M${X + 25} ${Y - 44}v6M${X + 22} ${Y - 41}h6M${X + 34} ${Y - 26}v4M${X + 32} ${Y - 24}h4`, '#efe8ff', 1.1));
+    trait(`M${X - 27} ${Y - 38}v6M${X - 30} ${Y - 35}h6M${X + 25} ${Y - 44}v6M${X + 22} ${Y - 41}h6M${X + 34} ${Y - 26}v4M${X + 32} ${Y - 24}h4`, '#efe8ff', 1.1) + (anous ? baton(`M${X - 24} ${Y + 6}L${X} ${Y - 56}M${X + 26} ${Y + 6}L${X} ${Y - 56}`, C.bois, 2) + baton(`M${X - 13} ${Y - 22}H${X + 14}`, C.boisClair, 1.6) + drapeau(X, Y - 54, 9, C.azur, 1.2) : ''));
 }
 
-export const LIEUX: Famille = {
-  's.village.0': image(L, H, ruines),
-  's.camp.0': image(L, H, campBandits),
-  's.fort.0': image(L, H, fort),
-  's.capitale.0': image(L, H, capitale),
-  's.cratere.0': image(L, H, cratere),
-};
+/** Lieu légendaire : cercle de pierres levées et arche ; il s'éveille une fois à nous. */
+function legende(eveille: boolean): string {
+  const r = semer(97);
+  const pierre = (x: number, y: number, h: number, l: number): string => { const [X, Y] = P(x, y); return ombreSol(X + 2, Y, l * 1.5, l * 0.6, 0.55) + poly([[X - l, Y], [X - l * 0.9, Y - h * 0.9], [X - l * 0.2, Y - h], [X + l * 0.8, Y - h * 0.92], [X + l, Y]], '#8f948c', 'stroke-width="1"') + poly([[X + l * 0.15, Y - h * 0.97], [X + l * 0.8, Y - h * 0.92], [X + l, Y], [X + l * 0.3, Y]], '#4d5258', `${SC} fill-opacity=".45"`) + trait(`M${n(X - l * 0.4)} ${n(Y - h * 0.7)}v${n(h * 0.2)}l${n(l * 0.5)} ${n(h * 0.12)}M${n(X - l * 0.4)} ${n(Y - h * 0.3)}h${n(l * 0.6)}`, eveille ? '#ffe28a' : '#5f665f', 1.1) + trait(`M${n(X - l * 0.9)} ${n(Y - h * 0.2)}q2 -3 4 0`, '#7f9a4a', 1.6); };
+  const [X, Y] = [48, 78], or = '#ffd76a';
+  return cour(43, 20, '#8f9a62') + (eveille ? ellipse(X, Y - 22, 46, 46, doux(or, 0.8)) : ellipse(X, Y - 18, 34, 32, doux('#c9d6e0', 0.45))) + pierre(-20, -14, 22, 4.6) + pierre(-6, -23, 25, 4.8) + pierre(12, -21, 22, 4.6) + pierre(21, -8, 20, 4.4) +
+    // Arche centrale : deux montants, un linteau, un seuil.
+    ellipse(X, Y, 19, 8, '#7f857e', 'stroke-width="1"') + ellipse(X, Y - 1, 14, 5.6, eveille ? or : '#69706a', 'stroke-width=".8"') + (eveille ? chemin(`M${X - 9} ${Y - 1}V${Y - 34}H${X + 9}V${Y - 1}Z`, vertical([0, '#fff6cf'], [1, or]), SC) : chemin(`M${X - 9} ${Y - 1}V${Y - 34}H${X + 9}V${Y - 1}Z`, vertical([0, '#2a3038', 0.75], [1, '#2a3038', 0.35]), SC)) + [X - 12, X + 12].map((x) => rect(x - 4, Y - 36, 8, 37, '#9aa098', 'stroke-width="1"') + trait(`M${x - 2} ${Y - 28}h4M${x - 2} ${Y - 20}l4 3M${x - 2} ${Y - 10}h4`, eveille ? '#ffe28a' : '#5f665f', 1.1)).join('') + poly([[X - 20, Y - 36], [X - 18, Y - 45], [X + 17, Y - 46], [X + 20, Y - 36]], '#a6aca3', 'stroke-width="1"') + trait(`M${X - 17} ${Y - 43.6}L${X + 15} ${Y - 44.6}`, '#dfe4d8', 1.2) + trait(`M${X - 16} ${Y - 37}q3 5 6 0q3 4 6 0`, '#7f9a4a', 1.8) +
+    pierre(-21, 8, 15, 4.4) + rocher(...P(-8, 21), 4.6, '#8f948c', r) + pierre(20, 11, 13, 4.2) + touffe(...P(4, 24), 7, '#7f9a4a', r) + touffe(...P(-22, -2), 6, '#7f9a4a', r) + (eveille ? etincelle(X, Y - 58, 9, '#fff3c0') + etincelle(X - 27, Y - 40, 5, '#fff3c0') + etincelle(X + 28, Y - 36, 5.5, '#fff3c0') : '');
+}
+
+/** Trésor : coffre à demi enfoui, puis ouvert et vidé. */
+function tresor(vide: boolean): string {
+  const r = semer(98);
+  const X = 48, Y = 80, or = C.or;
+  const caisson = poly([[X - 20, Y - 15], [X + 12, Y - 11], [X + 12, Y + 5], [X - 20, Y + 1]], C.bois) + poly([[X + 12, Y - 11], [X + 24, Y - 18], [X + 24, Y - 3], [X + 12, Y + 5]], fonce(C.bois, 0.3)) + trait(`M${X - 20} ${Y - 7}L${X + 12} ${Y - 3}L${X + 24} ${Y - 10}`, fonce(C.bois, 0.45), 1) + poly([[X - 15, Y - 14.4], [X - 10, Y - 13.8], [X - 10, Y + 2.2], [X - 15, Y + 1.6]], '#7a746c', 'stroke-width=".9"') + poly([[X + 3, Y - 12], [X + 8, Y - 11.4], [X + 8, Y + 4.4], [X + 3, Y + 3.8]], '#7a746c', 'stroke-width=".9"');
+  const dos = vide ? poly([[X - 20, Y - 15], [X - 8, Y - 22], [X + 24, Y - 18], [X + 12, Y - 11]], '#2a1a14', 'stroke-width=".9"') + chemin(`M${X - 8} ${Y - 22}L${X - 9} ${Y - 36}Q${X - 2} ${Y - 44} ${X + 6} ${Y - 40}L${X + 25} ${Y - 37}Q${X + 28} ${Y - 28} ${X + 24} ${Y - 18}Z`, C.boisClair) + trait(`M${X - 1} ${Y - 21}Q${X - 3} ${Y - 32} ${X + 3} ${Y - 40}M${X + 14} ${Y - 19}Q${X + 13} ${Y - 30} ${X + 18} ${Y - 38}`, '#7a746c', 3) : chemin(`M${X - 20} ${Y - 15}Q${X - 20} ${Y - 28} ${X - 10} ${Y - 31}L${X + 14} ${Y - 29}Q${X + 25} ${Y - 29} ${X + 24} ${Y - 18}L${X + 12} ${Y - 11}Z`, C.boisClair) + trait(`M${X + 12} ${Y - 11}Q${X + 11} ${Y - 24} ${X + 14} ${Y - 29}M${X - 12.5} ${Y - 14}Q${X - 13} ${Y - 27} ${X - 4} ${Y - 30.4}M${X + 5.5} ${Y - 12}Q${X + 4} ${Y - 24} ${X + 9} ${Y - 29.4}`, '#7a746c', 3) + trait(`M${X - 18} ${Y - 19}Q${X - 17} ${Y - 26} ${X - 10} ${Y - 28.4}`, '#f0d6a2', 1.3) + rect(X - 7, Y - 17.5, 7.6, 9, or, 'stroke-width=".9"') + cercle(X - 3.2, Y - 13.4, 1.4, '#241610', SC);
+  return cour(36, 17, '#c9ac72') + (vide ? '' : ellipse(X, Y - 14, 38, 32, doux('#ffd76a', 0.75))) + ombreSol(X + 5, Y + 3, 30, 8, 0.55) + (vide ? dos + caisson : caisson + dos) + chemin(`M${X - 27} ${Y + 4}Q${X - 12} ${Y - 3} ${X + 6} ${Y + 5}T${X + 30} ${Y - 1}Q${X + 24} ${Y + 12} ${X} ${Y + 12}T${X - 27} ${Y + 4}Z`, '#c9ac72', 'stroke-width=".9"') + (vide ? cercle(X - 14, Y + 9, 2.4, or, 'stroke-width=".8"') + baton(`M${X + 28} ${Y + 6}l7 -24`, C.boisClair, 1.6) + poly([[X + 24, Y + 4], [X + 31, Y + 6], [X + 29, Y + 13], [X + 24, Y + 11]], C.acier, 'stroke-width=".9"') + drapeau(X - 26, Y + 4, 26, C.azur, 1) : [[-14, 8], [-8, 11], [2, 10], [10, 8], [17, 5], [-20, 6]].map(([a, b]) => ellipse(X + a!, Y + b!, 3, 2, or, 'stroke-width=".8"')).join('') + trait(`M${X - 33} ${Y - 20}L${X - 25} ${Y - 12}M${X - 25} ${Y - 20}L${X - 33} ${Y - 12}`, C.gueules, 3) + etincelle(X + 22, Y - 34, 7, '#fff3c0') + etincelle(X - 18, Y - 36, 4.6, '#fff3c0')) + rocher(...P(-21, 10), 4.4, '#9d9788', r) + touffe(...P(24, -4), 6, '#8a9a4a', r);
+}
+
+export const LIEUX: Famille = { 's.village.0': image(L, H, ruines) };
+/** Lieux à deux états : 0 neutre ou hostile, 1 à nous. */
+const LIEUX_A_PRENDRE: Record<string, (anous: boolean) => string> = { camp: (a) => (a ? campSoumis() : campBandits()), fort, capitale, legende, tresor, cratere };
+for (const [k, d] of Object.entries(LIEUX_A_PRENDRE)) for (const e of [0, 1]) LIEUX[`s.${k}.${e}`] = image(L, H, () => d(e === 1));
 for (let i = 1; i <= 5; i++) LIEUX[`s.village.${i}`] = image(L, H, () => village(i));
 
 // ── Gisements ──
 
-/** Tas de minerai : gangue de roche, pépites de la couleur du gisement. */
-function tas(c: string, pepite: string, eclat = false): string {
-  const r = hasard(Math.round(parseInt(c.slice(1), 16)));
-  const p = (x: number, y: number, t: number): string => poly([[x - t, y], [x - t * 0.4, y - t * 0.9], [x + t * 0.6, y - t * 0.7], [x + t, y + t * 0.2], [x, y + t * 0.7]], pepite, 'stroke-width=".8"') + trait(`M${n(x - t * 0.5)} ${n(y - t * 0.3)}L${n(x + t * 0.1)} ${n(y - t * 0.5)}`, '#fff8e0', 0.9, 'stroke-opacity=".85"');
-  return ellipse(33, 50, 29, 9, doux('#1c1420', 0.5)) + rocher(33, 32, 13, c, r) + rocher(18, 45, 13, c, r) + rocher(44, 45, 12.5, c, r) + rocher(32, 53, 8, eclaire(c, 0.08), r) + p(15, 38, 3.8) + p(23, 45, 2.8) + p(31, 24, 3.4) + p(42, 38, 4) + p(49, 43, 3) + p(31, 49, 2.8) + (eclat ? etincelle(50, 18, 7) + etincelle(12, 25, 4.5) : '');
-}
-export function taille(x: number, y: number, t: number, base: string, clair: string, sombre: string): string {
-  const forme: Pt[] = [[-8, -10], [8, -10], [15, -2], [0, 14], [-15, -2]];
-  return groupe(
-    poly(forme, base, `stroke="${contour(sombre)}" stroke-width="${n(1.5 / t)}" stroke-linejoin="round"`) + poly([[-8, -10], [-4, -2], [-15, -2]], clair, SC) + poly([[-15, -2], [-4, -2], [0, 14]], eclaire(base, 0.18), SC) + poly([[8, -10], [15, -2], [4, -2]], base, SC) + poly([[15, -2], [0, 14], [4, -2]], sombre, SC) +
-    poly([[-8, -10], [8, -10], [4, -2], [-4, -2]], eclaire(clair, 0.5), SC) + trait('M-14 -2H14M-4 -2L0 13L4 -2M-8 -10L-4 -2L0 -10L4 -2L8 -10', contour(sombre), 0.5 / t, 'stroke-opacity=".6"'),
-    `translate(${x} ${y}) scale(${t})`);
-}
-export function etincelle(x: number, y: number, t: number, c = '#ffffff'): string {
-  const p: Pt[] = [];
-  for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4, l = i % 2 ? t * 0.26 : t; p.push([x + Math.cos(a) * l, y + Math.sin(a) * l]); }
-  return cercle(x, y, t * 1.1, doux(c, 0.55)) + poly(p, c, 'stroke="#5a5060" stroke-width=".6"');
-}
-const cube = (x: number, y: number, t: number): string =>
-  poly([[x, y - t], [x + t, y - t / 2], [x, y], [x - t, y - t / 2]], '#ffffff', 'stroke="#6f8494" stroke-width=".9"') + poly([[x - t, y - t / 2], [x, y], [x, y + t], [x - t, y + t / 2]], '#dfe9ee', 'stroke="#6f8494" stroke-width=".9"') + poly([[x + t, y - t / 2], [x, y], [x, y + t], [x + t, y + t / 2]], '#9fb6c4', 'stroke="#6f8494" stroke-width=".9"') + trait(`M${n(x - t * 0.6)} ${n(y - t * 0.1)}v${n(t * 0.5)}`, '#ffffff', 1.4);
 const ombreTas = (): string => ellipse(33, 51, 28, 8, doux('#1c1420', 0.5));
 
 const MARQUES: Record<number, () => string> = {

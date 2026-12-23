@@ -1,23 +1,27 @@
-// Bâtiments 'b.<id>' (stade 1), 'b.<id>@2', 'b.<id>@3'. D'un stade à l'autre, c'est la
-// STRUCTURE qui grandit (abri de bois et chaume, puis maison et annexe, puis pierre et
-// étage) ; l'emblème et la couleur dominante gardent l'identité du bâtiment.
+// Bâtiments 'b.<id>' (stade 1) puis '@2'..'@5'. D'un stade à l'autre, c'est la STRUCTURE qui
+// grandit ; l'emblème et la couleur dominante gardent l'identité du bâtiment.
 //
 // Images de 96 × 104 unités (64 = une case), ancrées en bas au centre : le bas de l'image
 // se pose sur le bas de la case, le dessin déborde sur les côtés et vers le haut.
+import { ATELIERS, scierie } from './batiments-ateliers';
+import { RECOLTE } from './batiments-recolte';
+import { ROYAUME } from './batiments-royaume';
+import { embleme } from './icones';
+import { batisse, par, terrainBati, type Plan, type Stade } from './modeles';
 import { C } from './palette';
-import { SC, baton, cercle, chemin, contour, eclaire, ellipse, fonce, groupe, image, n, ombreSol, poly, trait, vertical, decoupe, type Famille, type Pt } from './outils';
-import { SAPINS, VERTS, epis, feuillage, sapin } from './motifs';
+import { bassin, bateau, champ, grue, hache, quai, souche } from './decors';
+import { SC, baton, cercle, chemin, contour, eclaire, ellipse, fonce, groupe, image, n, ombreSol, poly, trait, vertical, decoupe, type Famille } from './outils';
+import { SAPINS, VERTS, feuillage, sapin } from './motifs';
 import {
   P, banniere, boite, caisse, chariot, chaume, cheminee, cloture, colombage, corps, cour, creneaux3d, crepi, drapeau3d, faceX, faceY, fenetre, flamme, fustes, fut, maconnerie, meule, meurtriere, ombre, palissade, pan, pavillon,
-  pile, plan, planches, porte, poteau, rien, semer, surFace, tente, toit, tonneau, tourCarree, tourRonde, tuiles,
+  pile, planches, porte, poteau, rien, semer, surFace, tente, toit, tonneau, tourCarree, tourRonde, tuiles,
 } from './kit';
 
 export const L = 96, H = 104;
-type Stade = 1 | 2 | 3;
 
 // ── Château : motte et donjon de bois, puis pierre, puis grande forteresse royale ──
 
-function chateau(s: Stade): string {
+function chateau(s: 1 | 2 | 3): string {
   const a = semer(11 + s);
   if (s === 1) {
     // Petit château de pierre : donjon coiffé de bleu, enceinte basse, deux tours.
@@ -56,7 +60,7 @@ function chateau(s: Stade): string {
 
 // ── Camp militaire : campement, camp fortifié, forteresse ──
 
-function camp(s: Stade): string {
+function camp(s: 1 | 2 | 3): string {
   semer(31 + s);
   const T = '#e6dcc0';
   const feu = (x: number, y: number): string => { const [X, Y] = P(x, y); return ellipse(X, Y, 5, 2.4, '#6c6660', 'stroke-width=".8"') + trait(`M${n(X - 4)} ${n(Y + 1)}L${n(X + 4)} ${n(Y - 1)}M${n(X - 4)} ${n(Y - 1)}L${n(X + 4)} ${n(Y + 1)}`, C.boisSombre, 1.8) + flamme(X, Y, 0.7); };
@@ -83,59 +87,47 @@ function camp(s: Stade): string {
 
 // ── Bûcheron ──
 
-const hache = (x: number, y: number, t = 1): string =>
-  groupe(baton('M0 0L-13 -17', C.boisClair, 1.8) + chemin('M-1.5 -1.5L-8 -10Q-1 -14 6 -11Q7 -3 2 2.5Z', C.acier, 'stroke-width=".9"') + trait('M5.2 -10Q6 -3.5 2 1.4', '#ffffff', 0.9), `translate(${n(x)} ${n(y)}) scale(${t})`);
-const souche = (x: number, y: number, r: number): string =>
-  ombreSol(x + 2, y + r * 0.9, r * 1.4, r * 0.6, 0.55) + chemin(`M${n(x - r)} ${n(y)}L${n(x - r * 1.25)} ${n(y + r)}Q${n(x)} ${n(y + r * 1.7)} ${n(x + r * 1.25)} ${n(y + r)}L${n(x + r)} ${n(y)}Z`, C.bois, 'stroke-width=".9"') + ellipse(x, y, r, r * 0.48, '#d6aa6c', 'stroke-width=".9"') + ellipse(x, y, r * 0.55, r * 0.26, 'none', 'stroke="#a87b45" stroke-width=".7"');
-
-function bucheron(s: Stade): string {
+const VERT_TOIT = '#6f7d45';
+const bucheron: Plan = (s) => {
   const a = semer(41 + s);
-  if (s === 1)
-    // Souche et hache sous un auvent de branchages.
-    return cour(32, 15) + sapin(...P(-22, -6), 40, SAPINS[1], a) + ombre(-3, -5, 20) + poteau(-16, -14, 25) + poteau(8, -14, 25) + pile(...P(-13, -1), 2, 3.6, 12) +
-      poteau(-16, 4, 17) + poteau(8, 4, 17) + pan({ o: P(-19, -17, 27), u: [30 * 0.9, 30 * 0.45], v: [-24 * 0.9, 24 * 0.45 + 11] }, chaume('#8b9150'), false, false) +
-      souche(...P(12, 14), 7) + hache(P(12, 14)[0] + 1, P(12, 14)[1], 1.35);
+  const sapins = ([[-23, -8, 40], [-13, -24, 46], [11, -26, 42], [-25, -14, 48]] as [number, number, number][]).slice(0, par(s, 1, 2, 3, 3, 4)).sort((p, q) => p[0] + p[1] - q[0] - q[1]).map(([x, y, h], i) => sapin(...P(x, y), h + s * 1.5, SAPINS[i % 3]!, a)).join('');
+  const [hx, hy] = P(par(s, 6, 9, -4, -9, -9), par(s, 12, 15, 18, 19, 19));
+  // L'emblème : une grande hache plantée dans la souche, toujours au premier plan.
+  const billot = souche(hx, hy, par(s, 8, 8, 8, 8, 8.4)) + hache(hx + 1, hy, par(s, 1.45, 1.45, 1.45, 1.4, 1.45));
+  let o = terrainBati(s) + sapins;
+  if (s === 1) return o + pile(...P(-13, 3), 2, 3.4, 11) + billot;
   if (s === 2)
-    // Cabane de rondins, réserve de bois, appentis.
-    return cour(39, 18) + sapin(...P(-23, -16), 46, SAPINS[0], a) + sapin(...P(14, -23), 40, SAPINS[2], a) + ombre(-2, -3, 26) +
-      corps(-14, -13, 22, 17, 12, 12, 'x', fustes(C.bois), tuiles('#6f7d45', 3.6), (w, h) => porte(4, h, 5, 8.5) + fenetre(w - 7, 4), (w) => fenetre(w / 2 - 1.5, 4)) + cheminee(-9, -9, 17, 12) +
-      pile(...P(13, -1), 3, 3.4, 9) + souche(...P(-3, 18), 6.5) + hache(P(-3, 18)[0] + 1, P(-3, 18)[1], 1.25) + cloture(-20, 8, -20, 20);
-  // Grande exploitation : halle à étage sur soubassement de pierre, hangar, grue et chariot.
-  return cour(46, 22) + sapin(...P(-28, -14), 50, SAPINS[1], a) + sapin(...P(-14, -28), 54, SAPINS[0], a) + ombre(0, -2, 38, 16) +
-    boite(-18, -18, 0, 27, 20, 8, maconnerie(C.pierre)) + surFace(faceY(-18, 2, 0, 27, 8), (_w, h) => porte(3, h, 6, 7)) +
-    corps(-18, -18, 27, 20, 13, 15, 'x', fustes(C.bois), tuiles('#6f7d45', 3.4), (w) => fenetre(4, 4, 3, 4.5) + fenetre(w / 2 - 1, 4, 3, 4.5) + fenetre(w - 7, 4, 3, 4.5), (w) => fenetre(w / 2 - 1.5, 3, 3, 5) + banniere(w / 2 - 2, -9, 4, 8, C.sinople, C.or), C.boisSombre, 8) + cheminee(-13, -13, 26, 14) +
-    // Hangar ouvert rempli de grumes.
-    pile(...P(14, 0), 3, 3.2, 12) + poteau(11, 8, 17) + poteau(25, 8, 17) + poteau(25, -10, 17) + toit(11, -10, 15, 14, 18, 8, 'y', tuiles('#6f7d45', 3.4), planches(C.bois)) +
-    souche(...P(-16, 16), 6) + hache(P(-16, 16)[0] + 1, P(-16, 16)[1], 1.2) + chariot(...P(9, 22), 0.95, pile(-9, -6, 2, 3, 12).replace(/<ellipse[^>]*url[^>]*\/>/, ''));
-}
+    return o + ombre(-3, -5, 20) + poteau(-16, -14, 25) + poteau(8, -14, 25) + pile(...P(-13, -1), 2, 3.6, 12) + poteau(-16, 4, 17) + poteau(8, 4, 17) + pan({ o: P(-19, -17, 27), u: [27, 13.5], v: [-21.6, 21.8] }, chaume('#8b9150'), false, false) + billot;
+  if (s === 3)
+    return o + ombre(-2, -3, 26) + corps(-14, -15, 23, 18, 12, 13, 'x', fustes(C.bois), tuiles(VERT_TOIT, 3.6), (w, h) => porte(4, h, 5, 8.5) + fenetre(w - 7, 4), (w) => fenetre(w / 2 - 1.5, 4)) + cheminee(-9, -11, 17, 12) + pile(...P(14, 0), 3, 3.4, 9) + billot;
+  // Halle à étage sur soubassement de pierre, puis hangar, tour et chariot.
+  const g = s === 5;
+  o += ombre(0, -2, 38, 16) + (g ? tourRonde(-20, -18, 0, 5, 42, C.pierreClair, VERT_TOIT, 15) : '') + boite(-18, -20, 0, 27, 20, 8, maconnerie(C.pierre)) + surFace(faceY(-18, 0, 0, 27, 8), (_w, h) => porte(3, h, 6, 7)) +
+    corps(-18, -20, 27, 20, 13, 15, 'x', fustes(C.bois), tuiles(VERT_TOIT, 3.4), (w) => fenetre(4, 4, 3, 4.5) + fenetre(w / 2 - 1, 4, 3, 4.5) + fenetre(w - 7, 4, 3, 4.5), (w) => fenetre(w / 2 - 1.5, 3, 3, 5) + (g ? banniere(w / 2 - 2, -9, 4, 8, C.sinople, C.or) : ''), g ? C.or : C.boisSombre, 8) + cheminee(-13, -15, 26, 14);
+  o += pile(...P(14, 0), 3, 3.2, 12);
+  if (g) o += poteau(11, 7, 17) + poteau(25, 7, 17) + poteau(25, -11, 17) + toit(11, -11, 15, 14, 18, 8, 'y', tuiles(VERT_TOIT, 3.4), planches(C.bois), C.or);
+  return o + billot + (g ? chariot(...P(10, 22), 0.95, pile(-9, -6, 2, 3, 12).replace(/<ellipse[^>]*url[^>]*\/>/, '')) : pile(...P(5, 22), 2, 2.8, 9));
+};
 
 // ── Ferme ──
 
-function champ(x: number, y: number, dx: number, dy: number): string {
-  const a = semer(77);
-  let s = pan(plan(x, y, 0, dx, dy), (w, h) => {
-    let r = '';
-    for (let i = 0; i < w; i += 4) r += `M${n(i + 2)} 0V${n(h)}`;
-    return `<rect width="${n(w)}" height="${n(h)}" fill="#b98f43"/>` + trait(r, '#8b6428', 1.3);
-  }, false, false);
-  for (let j = 2; j < dy; j += 5) for (let i = 2; i < dx; i += 5) s += groupe(epis(0, 0, 10, a), `translate(${P(x + i, y + j).map(n).join(' ')}) scale(.62)`);
-  return s;
-}
 const ROUGE = '#a5462f';
-function ferme(s: Stade): string {
+const ferme: Plan = (s) => {
   semer(51 + s);
-  if (s === 1)
-    return cour(37, 18) + ombre(-4, -6, 22) + corps(-16, -15, 18, 16, 9, 12, 'x', crepi(C.blanc), chaume(), (w, h) => porte(4, h, 5, 7.5, ROUGE) + fenetre(w - 6, 3), (w) => fenetre(w / 2 - 1.5, 3)) + champ(-17, 6, 33, 13) + meule(...P(13, -7), 0.9) + cloture(-18, 20, 17, 20);
-  const grange = (x: number, y: number, dx: number, dy: number, h: number, ht: number, pierre: boolean): string =>
-    ombre(x + dx / 2, y + dy / 2, dx) + corps(x, y, dx, dy, h, ht, 'y', planches(ROUGE), pierre ? tuiles(C.tuile) : chaume(), (w, H1) => groupe(poly([[w / 2 - 4, H1 - 9], [w / 2 + 4, H1 - 9], [w / 2 + 4, H1], [w / 2 - 4, H1]], C.parchemin, 'stroke-width=".8"') + trait(`M${n(w / 2 - 4)} ${n(H1 - 9)}L${n(w / 2 + 4)} ${n(H1)}M${n(w / 2 + 4)} ${n(H1 - 9)}L${n(w / 2 - 4)} ${n(H1)}`, ROUGE, 1), ''), rien, C.parchemin);
-  if (s === 2)
-    return cour(42, 20) + grange(1, -20, 17, 16, 13, 12, false) + ombre(-10, -6, 20) + corps(-20, -14, 18, 15, 10, 11, 'x', colombage(C.blanc), tuiles(C.tuile), (w, h) => porte(3, h, 5, 8) + fenetre(w - 6, 3), rien) + cheminee(-16, -11, 14, 11) +
-      champ(-20, 6, 26, 15) + meule(...P(13, 4), 0.95) + meule(...P(18, 10), 0.75) + cloture(-21, 22, 7, 22) + cloture(7, 6, 7, 22);
-  // Domaine : corps de logis à étage, grande grange, pigeonnier, charrette de gerbes.
-  return cour(47, 22) + grange(3, -25, 21, 19, 17, 15, true) + ombre(-10, -8, 26) +
-    boite(-24, -18, 0, 22, 17, 9, maconnerie(C.pierreClair)) + surFace(faceY(-24, -1, 0, 22, 9), (w, h) => porte(w / 2 - 3, h, 6, 8) + fenetre(2.5, 3) + fenetre(w - 5.5, 3)) + corps(-24, -18, 22, 17, 10, 12, 'x', colombage(C.blanc), tuiles(C.tuile), (w) => fenetre(2.5, 3) + fenetre(w / 2 - 1.3, 3) + fenetre(w - 5.5, 3), (w) => fenetre(w / 2 - 1.5, 3), C.boisSombre, 9) + cheminee(-20, -14, 24, 12) +
-    tourRonde(22, 0, 0, 4.4, 22, C.pierreClair, C.tuile, 11) + champ(-25, 5, 31, 18) + cloture(-26, 24, 7, 24) + cloture(7, 5, 7, 24) + chariot(...P(18, 14), 0.9, meule(0, -3, 1.05));
-}
+  const grange = (x: number, y: number, dx: number, dy: number, h: number, ht: number): string =>
+    ombre(x + dx / 2, y + dy / 2, dx) + corps(x, y, dx, dy, h, ht, 'y', planches(ROUGE), s >= 4 ? tuiles(C.tuile) : chaume(), (w, H1) => poly([[w / 2 - 4, H1 - 9], [w / 2 + 4, H1 - 9], [w / 2 + 4, H1], [w / 2 - 4, H1]], C.parchemin, 'stroke-width=".8"') + trait(`M${n(w / 2 - 4)} ${n(H1 - 9)}L${n(w / 2 + 4)} ${n(H1)}M${n(w / 2 + 4)} ${n(H1 - 9)}L${n(w / 2 - 4)} ${n(H1)}`, ROUGE, 1), rien, C.parchemin);
+  const [fx, fy, fl, fp] = par<[number, number, number, number]>(s, [-15, 0, 20, 13], [-19, 3, 28, 15], [-22, 5, 28, 16], [-25, 5, 31, 17], [-26, 5, 33, 19]);
+  const bles = champ(fx, fy, fl, fp) + cloture(fx - 1, fy + fp + 1, fx + fl + 1, fy + fp + 1) + (s >= 3 ? cloture(fx + fl + 1, fy, fx + fl + 1, fy + fp + 1) : '');
+  const epi = embleme('ble', ...P(par(s, 13, 17, 14, 15, 14), par(s, 16, 15, 19, 21, 24)), par(s, 0.42, 0.45, 0.47, 0.5, 0.53));
+  const sol = terrainBati(s);
+  if (s === 1) return sol + batisse(1, -16, -22, 22, 18, { toit: ROUGE, axe: 'x' }) + bles + epi;
+  if (s === 2) return sol + ombre(-4, -8, 22) + corps(-16, -17, 20, 16, 9, 12, 'x', crepi(C.blanc), chaume(), (w, h) => porte(4, h, 5, 7.5, ROUGE) + fenetre(w - 6, 3), (w) => fenetre(w / 2 - 1.5, 3)) + bles + meule(...P(15, -6), 0.9) + epi;
+  if (s === 3)
+    return sol + grange(1, -21, 17, 16, 13, 12) + ombre(-10, -7, 20) + corps(-20, -15, 18, 15, 10, 11, 'x', colombage(C.blanc), tuiles(C.tuile), (w, h) => porte(3, h, 5, 8) + fenetre(w - 6, 3), rien) + cheminee(-16, -12, 14, 11) + bles + meule(...P(16, 5), 0.85) + epi;
+  const g = s === 5;
+  return sol + grange(3, -25, g ? 21 : 19, g ? 19 : 17, g ? 17 : 14, g ? 15 : 13) + ombre(-10, -8, 26) + boite(-24, -18, 0, 22, 17, 9, maconnerie(C.pierreClair)) + surFace(faceY(-24, -1, 0, 22, 9), (w, h) => porte(w / 2 - 3, h, 6, 8) + fenetre(2.5, 3) + fenetre(w - 5.5, 3)) +
+    corps(-24, -18, 22, 17, g ? 10 : 8, 12, 'x', colombage(C.blanc), tuiles(C.tuile), (w) => fenetre(2.5, 3) + fenetre(w / 2 - 1.3, 3) + fenetre(w - 5.5, 3), (w) => fenetre(w / 2 - 1.5, 3), g ? C.or : C.boisSombre, 9) + cheminee(-20, -14, 24, 12) + (g ? tourRonde(23, -1, 0, 4.6, 24, C.pierreClair, C.tuile, 12) : meule(...P(20, 0), 0.9)) + bles + (g ? chariot(...P(22, 13), 0.85, meule(0, -3, 1.05)) : '') + epi;
+};
 
 // ── Moulin ──
 
@@ -147,29 +139,28 @@ function ailes(x: number, y: number, r: number, angle: number, toileC: string): 
   const aile = poly([[0.5, -r * 0.2], [w, -r * 0.2], [w, -r], [0.5, -r]], toileC, 'stroke-width=".8" fill-opacity=".94"') + trait(v + `M${n(w / 2)} ${n(-r * 0.2)}V${n(-r)}`, C.bois, 0.6) + baton(`M0 0V${n(-r)}`, C.bois, 1.2);
   return [0, 1, 2, 3].map((i) => groupe(aile, `translate(${n(x)} ${n(y)}) skewY(6) rotate(${n(i * 90 + angle)})`)).join('') + cercle(x, y, 2.6, C.or, 'stroke-width=".9"');
 }
-function moulin(s: Stade, angle = 18): string {
+const sac = (x: number, y: number): string => ombreSol(x + 1, y, 5, 2, 0.5) + chemin(`M${n(x - 3.4)} ${n(y)}Q${n(x - 4.4)} ${n(y - 6)} ${n(x - 1.2)} ${n(y - 7.5)}L${n(x - 2)} ${n(y - 9.5)}H${n(x + 2)}L${n(x + 1.2)} ${n(y - 7.5)}Q${n(x + 4.4)} ${n(y - 6)} ${n(x + 3.4)} ${n(y)}Q${n(x)} ${n(y + 1.6)} ${n(x - 3.4)} ${n(y)}Z`, '#e3d2a4', 'stroke-width=".9"');
+export function moulin(s: Stade, angle = 18): string {
   semer(61 + s);
-  const sac = (x: number, y: number): string => ombreSol(x + 1, y, 5, 2, 0.5) + chemin(`M${n(x - 3.4)} ${n(y)}Q${n(x - 4.4)} ${n(y - 6)} ${n(x - 1.2)} ${n(y - 7.5)}L${n(x - 2)} ${n(y - 9.5)}H${n(x + 2)}L${n(x + 1.2)} ${n(y - 7.5)}Q${n(x + 4.4)} ${n(y - 6)} ${n(x + 3.4)} ${n(y)}Q${n(x)} ${n(y + 1.6)} ${n(x - 3.4)} ${n(y)}Z`, '#e3d2a4', 'stroke-width=".9"');
-  if (s === 1) {
+  if (s <= 2) {
     // Moulin sur pivot : cage de planches juchée sur un trépied.
+    const k = s === 1 ? 0.74 : 1;
     const [X, Y] = P(-1, 8, 31);
-    return cour(31, 15) + ombre(0, 0, 21) + baton(`M${n(P(-10, 6)[0])} ${n(P(-10, 6)[1])}L48 60M${n(P(12, 6)[0])} ${n(P(12, 6)[1])}L48 60M48 84V60M${n(P(6, -12)[0])} ${n(P(6, -12)[1])}L48 60`, C.bois, 2.2) +
-      corps(-7, -7, 13, 14, 16, 9, 'y', planches(C.boisClair), chaume(), (_w, h) => fenetre(1.5, h - 5, 2.4, 3.4), (w) => fenetre(w / 2 - 1.2, 5), C.boisSombre, 16) + ailes(X, Y, 25, angle, C.blanc) + sac(...P(14, 13)) + sac(...P(18, 8));
+    const cage = baton(`M${n(P(-10, 6)[0])} ${n(P(-10, 6)[1])}L48 60M${n(P(12, 6)[0])} ${n(P(12, 6)[1])}L48 60M48 84V60M${n(P(6, -12)[0])} ${n(P(6, -12)[1])}L48 60`, C.bois, 2.2) +
+      corps(-7, -7, 13, 14, 16, 9, 'y', planches(C.boisClair), chaume(), (_w, h) => fenetre(1.5, h - 5, 2.4, 3.4), (w) => fenetre(w / 2 - 1.2, 5), C.boisSombre, 16) + ailes(X, Y, 25, angle, C.blanc);
+    return terrainBati(s) + ombre(0, 0, 21 * k) + groupe(cage, `translate(${n(48 * (1 - k))} ${n(82 * (1 - k))}) scale(${k})`) + sac(...P(14, 13)) + (s === 2 ? sac(...P(18, 8)) : '');
   }
-  const g = s === 3;
-  const h = g ? 44 : 35, r1 = g ? 13 : 11, r2 = g ? 8.4 : 7.6;
+  const g = s >= 4, h = par(s, 0, 0, 33, 39, 44), r1 = par(s, 0, 0, 10.5, 12, 13), r2 = par(s, 0, 0, 7.4, 8, 8.4), T1 = s === 5 ? '#c04a2c' : C.tuile;
   const [cx, cy] = P(-3, -3);
-  const T = cy - h;
-  const [px, py] = [cx - 3, cy + r1 * 0.62 - 0.5];
+  const T = cy - h, px = cx - 3, py = cy + r1 * 0.62 - 0.5;
   return (
-    cour(g ? 44 : 38, g ? 21 : 18) + ombre(-3, -3, 22) +
-    (g ? ombre(16, -4, 18) + corps(6, -16, 19, 15, 10, 9, 'x', maconnerie(C.pierreClair), tuiles(C.tuile), (w, q) => porte(w - 8, q, 5, 7.5) + fenetre(9, 3), (w) => fenetre(w / 2 - 1.5, 3)) : '') +
-    fut(-3, -3, 0, r1, h, g ? eclaire(C.pierreClair, 0.2) : '#e6d6ae', r2, g ? 0.75 : 0.18) + (g ? '' : fut(-3, -3, 0, r1 + 0.3, 8, C.pierre, r1 - 0.6)) +
-    (g ? galerie(cx, cy - 15, r1 * 1.27 + 4) : '') +
+    terrainBati(s) + ombre(-3, -3, 22) +
+    (s >= 4 ? ombre(16, -4, 18) + corps(6, -16, s === 5 ? 19 : 15, s === 5 ? 15 : 13, s === 5 ? 12 : 8, 9, 'x', s === 5 ? maconnerie(C.pierreClair) : planches(C.boisClair), tuiles(T1), (w, q) => porte(w - 8, q, 5, 7) + fenetre(9, 3), (w) => fenetre(w / 2 - 1.5, 3), s === 5 ? C.or : C.boisSombre) : '') +
+    fut(-3, -3, 0, r1, h, g ? eclaire(C.pierreClair, 0.2) : '#e6d6ae', r2, g ? 0.75 : 0.18) + (g ? '' : fut(-3, -3, 0, r1 + 0.3, 8, C.pierre, r1 - 0.6)) + (s === 5 ? galerie(cx, cy - 15, r1 * 1.27 + 4) : '') +
     chemin(`M${n(px - 3.4)} ${n(py)}V${n(py - 8)}a3.4 3.4 0 0 1 6.8 0V${n(py)}Z`, vertical([0, '#2c1b16'], [1, C.boisSombre]), `stroke="${C.pierreSombre}" stroke-width="1.3"`) +
     groupe(fenetre(0, 0, 3, 4.4), `translate(${n(cx - 6)} ${n(T + 13)})`) + (g ? groupe(fenetre(0, 0, 3, 4.4), `translate(${n(cx + 3)} ${n(T + 17)})`) : '') +
-    ellipse(cx, T + 1, r2 * 1.4, r2 * 0.66, fonce(C.tuile, 0.5), 'stroke-width=".8"') + coiffe(cx, T, r2 * 1.27 + 2, g ? 15 : 13, C.tuile) + (g ? cercle(cx, T - 15, 1.6, C.or, 'stroke-width=".7"') : '') +
-    ailes(cx - 4, T + 1, g ? 32 : 28, angle, g ? '#f7e9c4' : C.blanc) + sac(...P(12, 14)) + (g ? sac(...P(17, 11)) + chariot(...P(8, 25), 0.75, sac(-4, -2) + sac(4, -2)) : sac(...P(17, 9)) + meule(...P(-19, 8), 0.7))
+    ellipse(cx, T + 1, r2 * 1.4, r2 * 0.66, fonce(T1, 0.5), 'stroke-width=".8"') + coiffe(cx, T, r2 * 1.27 + 2, s === 5 ? 15 : 13, T1) + (s === 5 ? cercle(cx, T - 15, 1.8, C.or, 'stroke-width=".7"') : '') +
+    ailes(cx - 4, T + 1, par(s, 0, 0, 27, 30, 32), angle, s === 5 ? '#f7e3ae' : C.blanc) + (s === 5 ? tourRonde(23, 0, 0, 4.4, 20, C.pierreClair, T1, 11) : '') + sac(...P(12, 14)) + (s === 3 ? sac(...P(17, 9)) + meule(...P(-19, 8), 0.7) : sac(...P(17, 11))) + (s === 5 ? chariot(...P(8, 25), 0.75, sac(-4, -2) + sac(4, -2)) : '')
   );
 }
 /** Balcon de bois autour de la tour : seule la moitié avant est visible. */
@@ -189,50 +180,37 @@ const coiffe = (x: number, y: number, r: number, h: number, c: string): string =
 
 // ── Port ──
 
-function bateau(x: number, y: number, t: number, voile: string, raie: string | null): string {
-  return groupe(
-    ellipse(1, 3.5, 15, 3.4, '#143a52', `${SC} fill-opacity=".45"`) + baton('M0 0V-31', C.bois, 1.3) +
-    chemin('M1.5 -30Q12 -19 11 -6H1.5Z', voile, 'stroke-width=".9"') + (raie ? chemin('M4 -26.5Q6.5 -17 6 -6H9Q9.5 -16 4 -26.5Z', raie, SC) : '') + chemin('M-1.5 -25Q-9 -14 -9.5 -6H-1.5Z', eclaire(voile, 0.2), 'stroke-width=".9"') +
-    chemin('M-13 -4Q-12 4 -7 4.5H8Q13 3 14 -5Q0 -1 -13 -4Z', C.bois, 'stroke-width=".9"') + trait('M-11.5 -1Q0 2 12 -1.5', fonce(C.bois, 0.4), 0.7) + trait('M-12 -3Q0 0 13 -3.8', C.boisClair, 1) + trait('M-15 4Q-10 6 -6 5M7 5.5Q12 6 17 3.5', '#e8f6f8', 1),
-    `translate(${n(x)} ${n(y)}) scale(${t})`);
-}
-/** Bassin au premier plan : eau peinte, liseré d'écume, ondes. */
-const bassin = (k: number): string => {
-  const p: Pt[] = [P(-22 * k, 3), P(22 * k, 3), P(25 * k, 22 * k), P(4, 26 * k), P(-24 * k, 22 * k)];
-  const d = `M${n(p[0]![0])} ${n(p[0]![1])}L${n(p[1]![0])} ${n(p[1]![1])}Q${n(p[2]![0] + 4)} ${n(p[2]![1] - 6)} ${n(p[2]![0] - 6)} ${n(p[2]![1] - 1)}Q${n(p[3]![0] + 4)} ${n(p[3]![1] + 4)} ${n(p[3]![0] - 12)} ${n(p[3]![1])}Q${n(p[4]![0] - 6)} ${n(p[4]![1])} ${n(p[0]![0])} ${n(p[0]![1])}Z`;
-  return chemin(d, vertical([0, '#2f6f94'], [0.6, C.eau], [1, '#6db4c8']), 'stroke="#e9f4ee" stroke-width="1.8" stroke-opacity=".85"') + trait(`M${n(P(-6, 20)[0])} ${n(P(-6, 20)[1])}q4 1.6 8 0t8 0M${n(P(12, 18)[0])} ${n(P(12, 18)[1])}q3 1.3 6 0`, '#d5eef0', 0.9);
-};
-const quai = (x: number, y: number, dx: number, dy: number, pierre: boolean): string =>
-  boite(x, y, 0, dx, dy, 5, pierre ? maconnerie(C.pierre) : planches(C.bois), pierre ? maconnerie(C.pierreClair, 4) : planches(C.boisClair));
-function port(s: Stade): string {
+const port: Plan = (s) => {
   semer(71 + s);
   const ponton = (x: number, y: number, l: number): string => poteau(x, y + l, 7) + poteau(x + 6, y + l, 7) + quai(x, y, 6, l, false);
-  if (s === 1)
-    // Ponton de pêche et cabane.
-    return cour(35, 17, '#c9b07c') + bassin(0.9) + ombre(-8, -8, 18) + corps(-18, -16, 16, 13, 9, 10, 'x', planches(C.boisClair), chaume('#7f98a8'), (w, h) => porte(w / 2 - 2.5, h, 5, 7.5), rien) + ponton(-3, -1, 19) + bateau(...P(17, 12), 0.95, C.blanc, null) + tonneau(...P(-14, 3), 0.8);
-  if (s === 2)
-    return cour(42, 20, '#c9b07c') + bassin(1) + quai(-22, -5, 42, 9, true) + ombre(-9, -10, 24) +
-      groupe(corps(-21, -20, 23, 16, 12, 11, 'x', crepi(C.blanc), tuiles(C.ardoise), (w, h) => porte(w / 2 - 3, h, 6, 9) + fenetre(3, 4) + fenetre(w - 6, 4), (w) => fenetre(w / 2 - 1.5, 4)), 'translate(0 -2)') +
-      grue(10, -9, 26) + ponton(-15, 4, 17) + bateau(...P(12, 17), 1.12, C.blanc, C.gueulesClair) + caisse(8, -3, 5, 5) + tonneau(...P(-17, 0, 5), 0.8);
-  // Grand port : halle à étage, tour-fanal, deux navires.
-  return cour(47, 22, '#c9b07c') + bassin(1.08) + quai(-25, -6, 50, 10, true) + tourRonde(-20, -20, 0, 5, 40, C.pierreClair, C.ardoise, 13) + groupe(fenetre(0, 0, 3.4, 5), `translate(${n(P(-20, -20)[0] - 2)} ${n(P(-20, -20)[1] - 36)})`) +
+  const sol = terrainBati(s, '#c9b07c') + bassin(par(s, 0.86, 0.92, 1, 1.05, 1.08));
+  // Emblème : le grand voilier rouge et blanc, à quai.
+  const voilier = bateau(...P(par(s, 13, 15, 13, 17, 19), par(s, 13, 13, 17, 15, 15)), par(s, 0.85, 1, 1.14, 1.24, 1.32), C.blanc, C.gueulesClair);
+  if (s === 1) return sol + ponton(-10, -8, 24) + poteau(-14, -4, 12, 1.4) + tonneau(...P(-16, -10), 0.95) + caisse(-4, -14, 0, 6) + voilier;
+  if (s === 2) return sol + ombre(-8, -8, 18) + corps(-18, -16, 16, 13, 9, 10, 'x', planches(C.boisClair), chaume('#7f98a8'), (w, h) => porte(w / 2 - 2.5, h, 5, 7.5), rien) + ponton(-6, -1, 19) + tonneau(...P(-14, 3), 0.8) + caisse(4, -8, 0, 5) + voilier;
+  if (s === 3)
+    return sol + quai(-22, -5, 42, 9, true) + ombre(-9, -10, 24) + corps(-21, -22, 23, 16, 12, 11, 'x', crepi(C.blanc), tuiles(C.ardoise), (w, h) => porte(w / 2 - 3, h, 6, 9) + fenetre(3, 4) + fenetre(w - 6, 4), (w) => fenetre(w / 2 - 1.5, 4)) + grue(10, -9, 26) + ponton(-15, 4, 17) + voilier + caisse(8, -3, 5, 5) + tonneau(...P(-17, 0, 5), 0.8);
+  const g = s === 5;
+  return sol + quai(-25, -6, 50, 10, true) + (g ? tourRonde(-20, -20, 0, 5, 40, C.pierreClair, C.ardoise, 13) + groupe(fenetre(0, 0, 3.4, 5), `translate(${n(P(-20, -20)[0] - 2)} ${n(P(-20, -20)[1] - 36)})`) : '') +
     boite(-15, -24, 0, 28, 17, 11, maconnerie(C.pierreClair)) + surFace(faceY(-15, -7, 0, 28, 11), (w, h) => porte(3, h, 6, 8.5) + porte(w / 2 - 3, h, 6, 8.5) + porte(w - 9, h, 6, 8.5)) +
-    corps(-15, -24, 28, 17, 10, 12, 'x', colombage(C.blanc), tuiles(C.ardoise), (w) => [3, 9, 15, 21].map((i) => fenetre((i * w) / 25, 3)).join(''), (w) => fenetre(w / 2 - 1.5, 3) + banniere(w / 2 - 2, -8, 4, 7, C.azur, C.or), C.boisSombre, 11) +
-    grue(18, -11, 33) + bateau(...P(-15, 15), 0.95, C.blanc, C.azurClair) + ponton(-3, 4, 19) + bateau(...P(20, 15), 1.3, C.blanc, C.gueulesClair) + caisse(9, -4, 5, 5) + caisse(9, -4, 10, 4) + tonneau(...P(-20, -1, 5), 0.8) + tonneau(...P(-15, 0, 5), 0.8);
-}
-/** Grue de quai : mât, flèche, corde et crochet. */
-function grue(x: number, y: number, h: number): string {
-  const [X, Y] = P(x, y, 5);
-  return baton(`M${n(X - 4)} ${n(Y)}L${n(X)} ${n(Y - h * 0.5)}M${n(X)} ${n(Y)}V${n(Y - h)}`, C.bois, 1.8) + baton(`M${n(X - 5)} ${n(Y - h * 0.72)}L${n(X + 14)} ${n(Y - h - 4)}`, C.boisClair, 1.6) + trait(`M${n(X + 13)} ${n(Y - h - 3)}V${n(Y - h * 0.45)}`, '#4a3420', 0.8) + poly([[X + 10, Y - h * 0.45], [X + 16, Y - h * 0.45], [X + 16, Y - h * 0.45 + 5], [X + 10, Y - h * 0.45 + 5]], C.boisClair, 'stroke-width=".8"');
-}
+    corps(-15, -24, 28, 17, g ? 10 : 6, 12, 'x', colombage(C.blanc), tuiles(C.ardoise), (w) => [3, 9, 15, 21].map((i) => fenetre((i * w) / 25, g ? 3 : 1.4)).join(''), (w) => fenetre(w / 2 - 1.5, g ? 3 : 1.4) + (g ? banniere(w / 2 - 2, -8, 4, 7, C.azur, C.or) : ''), g ? C.or : C.boisSombre, 11) +
+    grue(18, -11, g ? 33 : 29) + (g ? bateau(...P(-15, 15), 0.95, C.blanc, C.azurClair) : '') + ponton(g ? -3 : -12, 4, 19) + voilier + caisse(9, -4, 5, 5) + (g ? caisse(9, -4, 10, 4) : '') + tonneau(...P(-20, -1, 5), 0.8) + tonneau(...P(-15, 0, 5), 0.8);
+};
 
-const DESSINS: Record<string, (s: Stade) => string> = { chateau, camp, bucheron, ferme, moulin, port };
+// ── Registre ──
 
+/** Bâtiments à nombre de stades réduit (leurs règles ont autant de niveaux) ; 5 pour tous les autres. */
+const STADES: Record<string, number> = { chateau: 3, camp: 3, 'forge-celeste': 1 };
+const DESSINS: Record<string, Plan> = { chateau: (s) => chateau(Math.min(3, s) as 1 | 2 | 3), camp: (s) => camp(Math.min(3, s) as 1 | 2 | 3), bucheron, ferme, moulin: (s) => moulin(s), port, ...RECOLTE, ...ATELIERS, ...ROYAUME };
+/** Ids dessinés ici ; remparts, portes et tours de rempart passent par les clés 'w.*'. */
+export const IDS_BATIMENTS = Object.keys(DESSINS);
+
+const cle = (id: string, s: number): string => (s === 1 ? `b.${id}` : `b.${id}@${s}`);
 export const BATIMENTS: Famille = {};
-for (const [id, f] of Object.entries(DESSINS)) {
-  BATIMENTS[`b.${id}`] = image(L, H, () => f(1));
-  BATIMENTS[`b.${id}@2`] = image(L, H, () => f(2));
-  BATIMENTS[`b.${id}@3`] = image(L, H, () => f(3));
+for (const [id, f] of Object.entries(DESSINS))
+  for (let s = 1; s <= (STADES[id] ?? 5); s++) BATIMENTS[cle(id, s)] = image(L, H, () => f(s as Stade));
+// Animations : un quart de tour suffit au moulin (4 ailes), un cran de dents à la scie.
+for (let s = 1; s <= 5; s++) {
+  for (let i = 0; i < 4; i++) BATIMENTS[`${cle('moulin', s)}.${i}`] = image(L, H, () => moulin(s as Stade, 18 + i * 22.5));
+  for (let i = 0; i < 3; i++) BATIMENTS[`${cle('scierie', s)}.${i}`] = image(L, H, () => scierie(s as Stade, (i * 360) / 14 / 3));
 }
-// Un quart de tour suffit : les quatre ailes sont identiques.
-for (let i = 0; i < 4; i++) BATIMENTS[`b.moulin.${i}`] = image(L, H, () => moulin(1, 18 + i * 22.5));

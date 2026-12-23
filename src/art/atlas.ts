@@ -12,7 +12,8 @@ export const versDataUrl = (svg: string): string => (svg ? 'data:image/svg+xml;c
 /** Étagères chargées en même temps : borne la mémoire. */
 const PARALLELE = 4;
 
-/** Cadre avec point d'ancrage au sol, en pixels de l'atlas depuis le coin du cadre. */
+/** Cadre avec point d'ancrage au sol, en pixels de l'atlas depuis le coin du cadre. Une image de
+ * `u` unités occupe toujours u / 64 case à l'écran, quelle que soit sa définition dans l'atlas. */
 export interface CadreAncre extends AtlasFrame { ax: number; ay: number }
 
 function charger(svg: string): Promise<HTMLImageElement> {
@@ -46,11 +47,20 @@ async function construire(cles: readonly string[], dessin: (c: string) => Dessin
     const d = dessin(cle);
     if (d) places.push({ cle, d, w: Math.round((d.w * tileSize) / 64), h: Math.round((d.h * tileSize) / 64), x: 0, y: 0 });
   }
-  places.sort((a, b) => b.h - a.h);
-  const surface = places.reduce((s, p) => s + (p.w + 4) * (p.h + 4), 0);
-  let largeur = Math.max(...places.map((p) => p.w + 4), 256, Math.ceil(Math.sqrt(surface * 1.05)));
-  let hauteur = ranger(places, largeur);
-  if (hauteur > COTE_MAX || largeur > COTE_MAX) hauteur = ranger(places, (largeur = COTE_MAX));
+  // Trop d'images pour une texture : on réduit celles qui débordent de la case (bâtiments,
+  // lieux, motifs, unités) sans toucher aux tuiles, qui doivent rester à l'échelle exacte.
+  const libres = places.filter((p) => !/^[tgrw]\./.test(p.cle));
+  const initiales = libres.map((p) => [p.w, p.h] as const);
+  let largeur = 0, hauteur = 0;
+  for (let k = 1; k > 0.3; k -= 0.07) {
+    libres.forEach((p, i) => { p.w = Math.round(initiales[i]![0] * k); p.h = Math.round(initiales[i]![1] * k); });
+    places.sort((a, b) => b.h - a.h);
+    const surface = places.reduce((s, p) => s + (p.w + 4) * (p.h + 4), 0);
+    largeur = Math.min(COTE_MAX, Math.max(...places.map((p) => p.w + 4), 256, Math.ceil(Math.sqrt(surface * 1.05))));
+    hauteur = ranger(places, largeur);
+    if (hauteur > COTE_MAX) hauteur = ranger(places, (largeur = COTE_MAX));
+    if (hauteur <= COTE_MAX) break;
+  }
   if (hauteur > COTE_MAX) throw new Error(`Atlas trop grand (${largeur} × ${hauteur}) : réduire tileSize ou le nombre de clés.`);
 
   const canvas = document.createElement('canvas');
@@ -84,7 +94,7 @@ async function construire(cles: readonly string[], dessin: (c: string) => Dessin
       ectx.drawImage(img, 0, 0);
       for (const { cle, d, w, h, x, y } of rang) {
         for (const [sx, sw, dx, dw] of bandes(x, x, w)) for (const [sy, sh, dy, dh] of bandes(0, y, h)) ctx.drawImage(etagere, sx, sy, sw, sh, dx, dy, dw, dh);
-        frames[cle] = { x, y, w, h, ax: (d.ax * tileSize) / 64, ay: (d.ay * tileSize) / 64 };
+        frames[cle] = { x, y, w, h, ax: (d.ax * w) / d.w, ay: (d.ay * h) / d.h };
       }
     });
   }

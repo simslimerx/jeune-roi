@@ -144,5 +144,5 @@ for (const niveau of [1, 2, 3]) {
   REMPARTS[`w.${niveau}.tour`] = image(64, 80, () => tourRempart(niveau));
 }
 /** Le soldat posté reprend l'unité du joueur en réduction, debout sur le chemin de ronde. */
-for (const unit of ['lancier', 'archer'])
+for (const unit of ['lancier', 'archer', 'epeiste'])
   REMPARTS[`w.garde.${unit}`] = carre(() => groupe(UNITES[`u.${unit}.0.2`]!.dessin(), 'translate(15 -2) scale(.52)'));
