@@ -36,21 +36,21 @@ export const EQUILIBRAGE: BalanceConfig = {
   //              Mer       Côte Lac Riv. Plaine Prairie Forêt Colline Mont. Marais Fleuve
   tileBasePrice: [Infinity, 13, 16, 14, 10, 10, 12, 15, 22, 18, 24],
   tileDistScale: 38,
-  tileDistPow: 1.7,
+  tileDistPow: 2,
   authorityMaxDiscount: 0.5,
-  villageTileMult: 3,
+  villageTileMult: 12,
   depositTileMult: 2.5,
   // Débits LIBRES exigés, jamais consommés. Chaque palier demande une chaîne
   // déjà connue au rang où l'on arrive à cette distance.
   regionGates: [
     { minDist: 45, needs: [{ res: Res.Planches, perMin: 20 }] },
     { minDist: 85, needs: [{ res: Res.Planches, perMin: 40 }, { res: Res.Pain, perMin: 30 }] },
-    { minDist: 130, needs: [{ res: Res.Briques, perMin: 50 }, { res: Res.Outils, perMin: 25 }] },
-    { minDist: 180, needs: [{ res: Res.Vivres, perMin: 60 }, { res: Res.Etoffe, perMin: 50 }] },
-    { minDist: 235, needs: [{ res: Res.Acier, perMin: 50 }, { res: Res.Chevaux, perMin: 30 }] },
-    { minDist: 290, needs: [{ res: Res.Acier, perMin: 100 }, { res: Res.Vin, perMin: 60 }] },
+    { minDist: 130, needs: [{ res: Res.Briques, perMin: 80 }, { res: Res.Outils, perMin: 50 }] },
+    { minDist: 180, needs: [{ res: Res.Vivres, perMin: 120 }, { res: Res.Etoffe, perMin: 120 }] },
+    { minDist: 235, needs: [{ res: Res.Acier, perMin: 150 }, { res: Res.Chevaux, perMin: 100 }] },
+    { minDist: 290, needs: [{ res: Res.Acier, perMin: 300 }, { res: Res.Vin, perMin: 200 }] },
   ],
-  tileTaxPerMin: [0, 0.16, 0.12, 0.1, 0.2, 0.2, 0.16, 0.14, 0.1, 0.06, 0.16],
+  tileTaxPerMin: [0, 0.1, 0.07, 0.06, 0.12, 0.12, 0.1, 0.08, 0.06, 0.04, 0.1],
   fogRadius: 7,
   brushBase: 3,
 
@@ -64,8 +64,8 @@ export const EQUILIBRAGE: BalanceConfig = {
     { key: 'royale', costMult: 15, prodBonus: 0.35, marchBonus: 1, goldMult: 4, unlock: 'f:voie-royale' },
   ],
 
-  villageGold: [20, 60, 150, 350, 800],
-  villageGrowSec: [900, 3600, 9000, 18_000],
+  villageGold: [20, 35, 60, 95, 150],
+  villageGrowSec: [1200, 5400, 14_400, 28_800],
 
   demolishRefund: 0.6,
 
@@ -116,7 +116,7 @@ export const EQUILIBRAGE: BalanceConfig = {
   // Base × (1 + 4 × tier) : camp de tier 1, 40 ; fort de tier 5, 420 ; capitale de tier 10, 2 050.
   heroXp: { camp: 8, fort: 20, capitale: 50, raid: 5, perTier: 4, defeatShare: 0.25 },
   // Une capitale soumise vaut un village de niveau 5 ; l'Autorité suit nos campement, camp fortifié et château royal.
-  subdued: { camp: { goldPerMin: 0, authority: 10 }, fort: { goldPerMin: 0, authority: 30 }, capitale: { goldPerMin: 800, authority: 250 }, goldPerTier: 0 },
+  subdued: { camp: { goldPerMin: 0, authority: 10 }, fort: { goldPerMin: 0, authority: 30 }, capitale: { goldPerMin: 150, authority: 250 }, goldPerTier: 0 },
   raidAnswerSec: 120,
   raidUndefendedOdds: 0.25,
   noBedDeathShare: 0.5,
@@ -132,7 +132,7 @@ export const EQUILIBRAGE: BalanceConfig = {
   siteGarrison: {
     camp: { base: 14, pow: 1.7, mix: [0.55, 0.1, 0.35, 0, 0, 0], walls: 0 },
     fort: { base: 40, pow: 1.7, mix: [0.35, 0.25, 0.3, 0, 0.1, 0], walls: 3000 },
-    capitale: { base: 80, pow: 1.7, mix: [0.3, 0.28, 0.25, 0.02, 0.13, 0.02], walls: 9000 },
+    capitale: { base: 110, pow: 1.7, mix: [0.3, 0.28, 0.25, 0.02, 0.13, 0.02], walls: 9000 },
     raid: { base: 8, pow: 1.2, mix: [0.45, 0.1, 0.3, 0, 0.15, 0], walls: 0 },
   },
 
@@ -147,7 +147,7 @@ export const EQUILIBRAGE: BalanceConfig = {
   //   camp     tier 1 :     520 (armée  130) ; tier 5 :  34 000 (armée  6 800) ; tier 10 :   207 000 (armée  68 000)
   //   fort     tier 3 :  47 000 (armée 12 000) ; tier 5 : 176 000 (armée 37 000) ; tier 10 : 1 070 000 (armée 355 000)
   //   capitale tier 5 : 427 000 (armée 85 000) ; tier 10 : 2 590 000 (armée 786 000)
-  bribeCost: { camp: 520, fort: 2680, capitale: 6500 },
+  bribeCost: { camp: 520, fort: 2680, capitale: 11_500 },
   bribeTierPow: 2.6,
 
   // trainCostMult multiplie l'or de formation. Équipement et vivres réservés PAR 100 SOLDATS. Repère de force : le fer vaut 1.
@@ -165,7 +165,7 @@ export const EQUILIBRAGE: BalanceConfig = {
   flowBonuses: [
     { res: Res.Bijoux, apply: 'or', perUnit: 150, max: 45_000 },
     { res: Res.Bijoux, apply: 'autorite', perUnit: 5, max: 1500 },
-    { res: Res.Vin, apply: 'villes', perUnit: 0.004, max: 0.8 },
+    { res: Res.Vin, apply: 'villes', perUnit: 0.004, max: 0.5 },
     { res: Res.Chevaux, apply: 'routes', perUnit: 0.01, max: 1 },
     { res: Res.Chevaux, apply: 'or', perUnit: 5, max: 3000 }, // roulage : le péage seul ne suffirait pas
     { res: Res.ArmesBois, apply: 'garnison', perUnit: 0.01, max: 0.35 },

@@ -150,6 +150,11 @@ async function profil(nom, scenarios) {
       const petits = await p.evaluate(() => [...document.querySelectorAll('.bat button')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect()).filter((r) => r.width < 44 || r.height < 44).length);
       exiger(petits === 0, `${sc} : ${petits} bouton(s) de moins de 44 px`);
       await photo(`${n}-b-debut`);
+      const caches = await p.evaluate(() => {
+        const { bataille: b, vue } = window.bataille, haut = document.querySelector('.bat-haut').getBoundingClientRect().bottom, bas = document.querySelector('.bat-bas').getBoundingClientRect();
+        return vue.bannieres.filter((q) => q.y < haut || (bas.top > haut + 20 && q.y + q.h > bas.top)).map((q) => b.formations[q.id].unite + b.formations[q.id].camp);
+      });
+      exiger(!caches.length, `${sc} : formations cachées au départ : ${caches.join(', ')}`);
       if (sc === 'capitale') { const m = await mesurer(); dire(`${sc}, au début : ${m.ips.toFixed(0)} images/s, ${m.js.toFixed(2)} ms de JS par image, ${m.figurines} figurines`); exiger(m.ips >= 30, 'moins de 30 images/s'); }
       if (sc === 'camp' || sc === 'capitale') { await joignables(sc); await gestes(sc); }
       // Une troupe, un lieu.

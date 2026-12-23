@@ -109,6 +109,8 @@ export class Vue {
   discret = false;
   /** Pixels par unité, et centre de la caméra (repère écran : u vers la droite, v vers le bas). */
   private k = 10; private kMin = 10; private cu = 0; private cv = 0;
+  /** Hauteur visible au-dessus du terrain, en unités. */
+  private ciel = 0.5;
   private secousse = 0;
   private temps = 0;
   private readonly taille: number;
@@ -184,8 +186,20 @@ export class Vue {
     if (paysage !== this.paysage || !this.sol) { this.paysage = paysage; this.peindreSol(); for (const t of this.troupes) this.aligner(t); }
     const lw = w - marges.gauche - marges.droite, lh = h - marges.haut - marges.bas;
     const [U, V] = this.etendue();
-    const neuf = Math.min(lw / (U + 1), lh / (V + (paysage ? 2.5 : 1)));
-    if (change || this.k <= this.kMin + 0.01) { this.k = neuf; this.cu = U / 2; this.cv = V / 2 - (paysage ? 0.8 : 0); }
+    // De la place au-dessus du terrain pour que chaque formation, bannière comprise, soit entière au départ.
+    let neuf = 1;
+    this.ciel = 0.5;
+    for (let essai = 0; essai < 6; essai++) {
+      neuf = Math.min(lw / (U + 1), lh / (V + this.ciel + 0.5));
+      this.ciel = 0.5;
+      for (const { f, dx, dy } of this.troupes) {
+        let haut = 0;
+        for (let i = 0; i < dx.length; i++) haut = Math.min(haut, paysage ? dx[i]! : dy[i]!);
+        const v = this.uv(f.x0, f.y0)[1];
+        this.ciel = Math.max(this.ciel, Math.max(this.taille * 78 + f.rayon * 0.55, this.taille * 84 - haut) - v + 36 / neuf);
+      }
+    }
+    if (change || this.k <= this.kMin + 0.01) { this.k = neuf; this.cu = U / 2; this.cv = (V + 0.5 - this.ciel) / 2; }
     this.kMin = neuf;
     this.borner();
   }
@@ -194,9 +208,9 @@ export class Vue {
     this.k = Math.min(this.kMin * 3.5, Math.max(this.kMin, this.k));
     const [U, V] = this.etendue();
     const demiU = (this.largeur - this.marges.gauche - this.marges.droite) / 2 / this.k, demiV = (this.hauteur - this.marges.haut - this.marges.bas) / 2 / this.k;
-    const lim = (c: number, l: number, d: number): number => (2 * d >= l + 3 ? l / 2 - (this.paysage && l === V ? 0.8 : 0) : Math.min(l + 1.5 - d, Math.max(d - 1.5, c)));
-    this.cu = lim(this.cu, U, demiU);
-    this.cv = lim(this.cv, V, demiV);
+    const lim = (c: number, a: number, b: number, d: number): number => (2 * d >= b - a ? (a + b) / 2 : Math.min(b - d, Math.max(a + d, c)));
+    this.cu = lim(this.cu, -0.5, U + 0.5, demiU);
+    this.cv = lim(this.cv, -this.ciel, V + 0.5, demiV);
   }
   private get ox(): number { return this.marges.gauche + (this.largeur - this.marges.gauche - this.marges.droite) / 2; }
   private get oy(): number { return this.marges.haut + (this.hauteur - this.marges.haut - this.marges.bas) / 2; }

@@ -18,8 +18,8 @@ export const RANGS: RankDef[] = [
     effects: [{ kind: 'goldFlat', value: 20 }, { kind: 'fogRadius', value: 1 }],
   },
   { rank: 2, key: 'bourg', needAuthority: 90, needPopulation: 200, needTiles: 250, needVillages: 1, needCapitalShare: 0, effects: [{ kind: 'goldFlat', value: 80 }, { kind: 'brushSize', value: 1 }] },
-  { rank: 3, key: 'comte', needAuthority: 300, needPopulation: 500, needTiles: 1200, needVillages: 3, needCapitalShare: 0, effects: [{ kind: 'goldFlat', value: 300 }, { kind: 'campCapacity', value: 0.1 }] },
-  { rank: 4, key: 'duche', needAuthority: 1000, needPopulation: 1400, needTiles: 5000, needVillages: 7, needCapitalShare: 0, effects: [{ kind: 'goldMult', source: 'tout', value: 0.05 }, { kind: 'authorityRadius', value: 2 }] },
-  { rank: 5, key: 'royaume', needAuthority: 3500, needPopulation: 3500, needTiles: 18_000, needVillages: 15, needCapitalShare: 0, effects: [{ kind: 'goldMult', source: 'tout', value: 0.1 }, { kind: 'healSpeed', value: 0.25 }] },
-  { rank: 6, key: 'couronne', needAuthority: 10_000, needPopulation: 8000, needTiles: 45_000, needVillages: 28, needCapitalShare: 0, effects: [{ kind: 'goldMult', source: 'tout', value: 0.15 }, { kind: 'costMult', target: 'cases', value: -0.1 }] },
+  { rank: 3, key: 'comte', needAuthority: 350, needPopulation: 650, needTiles: 1500, needVillages: 4, needCapitalShare: 0, effects: [{ kind: 'goldFlat', value: 300 }, { kind: 'campCapacity', value: 0.1 }] },
+  { rank: 4, key: 'duche', needAuthority: 1400, needPopulation: 2200, needTiles: 9000, needVillages: 10, needCapitalShare: 0, effects: [{ kind: 'goldMult', source: 'tout', value: 0.05 }, { kind: 'authorityRadius', value: 2 }] },
+  { rank: 5, key: 'royaume', needAuthority: 5000, needPopulation: 5500, needTiles: 30_000, needVillages: 22, needCapitalShare: 0, effects: [{ kind: 'goldMult', source: 'tout', value: 0.1 }, { kind: 'healSpeed', value: 0.25 }] },
+  { rank: 6, key: 'couronne', needAuthority: 15_000, needPopulation: 12_000, needTiles: 80_000, needVillages: 45, needCapitalShare: 0, effects: [{ kind: 'goldMult', source: 'tout', value: 0.15 }, { kind: 'costMult', target: 'cases', value: -0.1 }] },
 ];

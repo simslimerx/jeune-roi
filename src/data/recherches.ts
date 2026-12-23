@@ -113,11 +113,11 @@ const INDUSTRIE: Noeud[][] = [
 
 const COMMERCE: Noeud[][] = [
   [ // marchés
-    n('poids-justes', 0, 160, or('marches', 0.15)),
-    n('crieurs', 1, 700, or('marches', 0.15)),
-    n('credit', 2, 3500, or('marches', 0.2)),
+    n('poids-justes', 0, 160, or('marches', 0.1)),
+    n('crieurs', 1, 700, or('marches', 0.1)),
+    n('credit', 2, 3500, or('marches', 0.15)),
     n('hotel-monnaie', 4, 45_000, ouvre('b:hotel-monnaie')),
-    n('lettres-de-change', 4, 95_000, or('marches', 0.25)),
+    n('lettres-de-change', 4, 95_000, or('marches', 0.15)),
     n('guilde', 5, 250_000, ouvre('b:guilde')),
     n('bourse', 6, 2_200_000, or('tout', 0.2)),
   ],

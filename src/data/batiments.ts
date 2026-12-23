@@ -252,26 +252,26 @@ const LISTE: Omit<BuildingDef, 'type'>[] = [
   // un bon achat : seul, il se rembourse (or des marchés ×3) en ~80 min pour un
   // étal, ~6 h pour une halle, ~10 h pour une guilde, autant qu'en bâtir une 23e.
   b('etal', 'commerce', 0, 60, ['commerce'], {
-    consumes: f([Res.Ble, 8]), goldPerMin: 20, countCostStep: 0.55, levelCostMult: 3, adjacency: voisins(['ferme'], 0.08, 3),
+    consumes: f([Res.Ble, 8]), goldPerMin: 20, countCostStep: 2, levelCostMult: 4, adjacency: voisins(['ferme'], 0.08, 3),
   }),
   b('marche', 'commerce', 1, 420, ['commerce'], {
-    consumes: f([Res.Planches, 5], [Res.Laine, 5]), goldPerMin: 60, countCostStep: 0.5, levelCostMult: 2.8, adjacency: voisins(['royal'], 0.15, 2, 5),
+    consumes: f([Res.Planches, 5], [Res.Laine, 5]), goldPerMin: 40, countCostStep: 2, levelCostMult: 3.6, adjacency: voisins(['royal'], 0.08, 2, 5),
   }),
   b('taverne', 'commerce', 2, 2200, ['commerce'], {
-    consumes: f([Res.Biere, 6], [Res.Pain, 6]), goldPerMin: 130, countCostStep: 0.5, levelCostMult: 2.6, adjacency: voisins(['vivres'], 0.08, 4),
+    consumes: f([Res.Biere, 6], [Res.Pain, 6]), goldPerMin: 75, countCostStep: 3, levelCostMult: 3.3, adjacency: voisins(['vivres'], 0.04, 4),
   }),
   b('halle', 'commerce', 3, 11_000, ['commerce'], {
-    consumes: f([Res.Etoffe, 6], [Res.Cuir, 5], [Res.Outils, 5]), goldPerMin: 300, countCostStep: 0.5, levelCostMult: 2.3, adjacency: voisins(['artisanat'], 0.08, 4),
+    consumes: f([Res.Etoffe, 6], [Res.Cuir, 5], [Res.Outils, 5]), goldPerMin: 170, countCostStep: 3, levelCostMult: 3, adjacency: voisins(['artisanat'], 0.04, 4),
   }),
   b('comptoir', 'commerce', 4, 36_000, ['commerce', 'maritime'], {
-    needsUnlock: true, needsNavigable: true, consumes: f([Res.Vivres, 8], [Res.Sel, 6], [Res.Etoffe, 6]), goldPerMin: 560, countCostStep: 0.5, levelCostMult: 2.1,
-    adjacency: voisins(['maritime'], 0.1, 4, 5),
+    needsUnlock: true, needsNavigable: true, consumes: f([Res.Vivres, 8], [Res.Sel, 6], [Res.Etoffe, 6]), goldPerMin: 300, countCostStep: 3, levelCostMult: 2.8,
+    adjacency: voisins(['maritime'], 0.05, 4, 5),
   }),
   b('hotel-monnaie', 'commerce', 4, 45_000, ['commerce'], {
-    needsUnlock: true, consumes: f([Res.Argent, 6], [Res.Charbon, 6]), goldPerMin: 650, countCostStep: 0.5, levelCostMult: 2.1, adjacency: voisins(['royal'], 0.15, 2, 5),
+    needsUnlock: true, consumes: f([Res.Argent, 6], [Res.Charbon, 6]), goldPerMin: 350, countCostStep: 3, levelCostMult: 2.8, adjacency: voisins(['royal'], 0.08, 2, 5),
   }),
   b('guilde', 'commerce', 5, 260_000, ['commerce'], {
-    needsUnlock: true, consumes: f([Res.Bijoux, 3], [Res.Vin, 8], [Res.Acier, 6]), goldPerMin: 1900, countCostStep: 0.55, levelCostMult: 1.9, adjacency: voisins(['commerce'], 0.06, 5),
+    needsUnlock: true, consumes: f([Res.Bijoux, 3], [Res.Vin, 8], [Res.Acier, 6]), goldPerMin: 1050, countCostStep: 3, levelCostMult: 2.5, adjacency: voisins(['commerce'], 0.04, 5),
   }),
 
   // ── Militaire ──
@@ -312,7 +312,7 @@ const LISTE: Omit<BuildingDef, 'type'>[] = [
 
   // ── Maritime ──
   b('port', 'maritime', 1, 600, ['maritime', 'port'], {
-    needsUnlock: true, needsNavigable: true, naval: 'port', consumes: f([Res.Planches, 5]), goldPerMin: 10, countCostStep: 0.15,
+    needsUnlock: true, needsNavigable: true, naval: 'port', consumes: f([Res.Planches, 5]), goldPerMin: 10, countCostStep: 2, levelCostMult: 3,
     adjacency: voisins(['peche'], 0.1, 4, 4),
   }),
   b('chantier', 'maritime', 2, 3000, ['maritime'], {

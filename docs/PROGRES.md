@@ -91,3 +91,14 @@ Branche de travail : `claude/wonderful-wozniak-kkotpj`, fusionnée dans `main` �
 - À faire : brancher `src/battle` (deps.battle), reporter dans `BalanceConfig` les constantes restées dans le code (expérience du héros, délais et chances de raid, or et Autorité des lieux soumis, délai entre Ères), et rééquilibrer « se battre » contre « payer » (soldat trop bon marché en fin de partie).
 - **v0.2.0** (commit f73edc2) : PREMIÈRE VERSION JOUABLE. Le jeu à l'adresse principale ; pages `carte.html`, `catalogue.html`, `planche.html`, `bataille.html`, `son.html`. 297 tests. Vérifié en ligne en profil téléphone : écran titre, Jouer, partie lancée, les 5 autres pages, aucune erreur de console. Armée encore grisée dans l'interface.
 - **v0.3.0** (commit e0b5bb7) : armée complète dans l'interface, batailles en jeu, raids, couronnement, Ères ; corrections de bataille et de carte incluses. 311 tests. Vérifié en ligne (titre, partie lancée, 5 autres pages, aucune erreur). Parcours automatiques : base et guerre, téléphone et PC. Jamais joués par les tests : pillage, renfort, traversée par mer en mission, équipement du héros, Ère achevée, Souverain du monde. Équilibrage (étape 6) en cours par le robot.
+
+## PAUSE demandée par le commanditaire (après la v0.3.0)
+
+Tous les agents sont arrêtés. État au moment de la pause :
+- **En ligne et vérifié** : v0.3.0 (`main` = e0b5bb7).
+- **Commité sur la branche de travail, non publié** : niveau d'armes ennemi dans les rapports (8e0b741, testé).
+- **Travail interrompu, commité tel quel pour ne rien perdre, NON VÉRIFIÉ, à ne pas publier sans reprise** (commit « PAUSE ») :
+  - `tests/robot/` et les nombres modifiés dans `src/data/` (balance, bateaux, bâtiments, rangs, recherches, textes) : robot d'équilibrage arrêté en cours d'itérations. Ses rapports partiels sont dans le scratchpad (non durable).
+  - `src/battle/rendu.ts`, `src/battle/textes.fr.ts`, `tests/battle-parcours.mjs` : tutoiement et cadrage de la cavalerie, en cours.
+- **Pour reprendre** : relancer l'agent Équilibrage (mandat de l'étape 6 : robot sans triche, 10+ cartes, 15 à 25 h, achat possible toutes les 30 s la première heure, carte entière possédable) et l'agent Batailles (tutoiement, cadrage) ; puis vérifier sur copie propre (tsc, build, tests, parcours) avant toute publication.
+- **Reste à faire ensuite** : étape 5 (tutoriel complet, finitions, écoute du son par le commanditaire), mesures de performance sur vrai téléphone, README, critères de fin du mandat.
