@@ -195,9 +195,9 @@ const AUTORITE: Noeud[][] = [
   [ // savoir et diplomatie
     n('scribes', 1, 600, cout('recherches', -0.08)),
     n('ecoles', 2, 3600, cout('recherches', -0.08)),
-    n('ambassadeurs', 3, 14_000, cout('soumission', -0.15)),
+    n('ambassadeurs', 3, 14_000, cout('soumission', -0.1)),
     n('universite', 4, 90_000, cout('recherches', -0.12)),
-    n('traites', 5, 330_000, cout('soumission', -0.2)),
+    n('traites', 5, 330_000, cout('soumission', -0.1)),
   ],
 ];
 

@@ -113,26 +113,42 @@ export const EQUILIBRAGE: BalanceConfig = {
   heroXpPow: 1.6,
   heroPerLevel: [{ kind: 'unitStat', unit: '*', stat: 'attaque', value: 0.02 }, { kind: 'unitStat', unit: '*', stat: 'pv', value: 0.02 }],
   heroWoundSec: 600,
+  // Base × (1 + 4 × tier) : camp de tier 1, 40 ; fort de tier 5, 420 ; capitale de tier 10, 2 050.
+  heroXp: { camp: 8, fort: 20, capitale: 50, raid: 5, perTier: 4, defeatShare: 0.25 },
+  // Une capitale soumise vaut un village de niveau 5 ; l'Autorité suit nos campement, camp fortifié et château royal.
+  subdued: { camp: { goldPerMin: 0, authority: 10 }, fort: { goldPerMin: 0, authority: 30 }, capitale: { goldPerMin: 800, authority: 250 }, goldPerTier: 0 },
+  raidAnswerSec: 120,
+  raidUndefendedOdds: 0.25,
+  noBedDeathShare: 0.5,
+  castleBeds: 50,
+  eraAutoDelaySec: 600,
+  spy: { minOdds: 0.05, maxOdds: 0.95, lossShare: 0.3 },
   heroItemChance: { camp: 0.15, fort: 0.45, capitale: 1 },
   // mix : lancier, épéiste, archer, éclaireur, cavalier, siège.
   //   camp     tier 1 : 14 soldats (30 miliciens suffisent) ; tier 3 : 90 ; tier 6 : 295
   //   fort     tier 3 : 260 ; tier 8 : 1 370
-  //   capitale tier 5 : 1 540 ; tier 8 : 3 430 ; tier 10 : 5 010
+  //   capitale tier 5 : 1 235 ; tier 8 : 2 740 ; tier 10 : 4 010
+  //   raid     tier 1 : 8 ; tier 3 : 29 (40 miliciens sans rempart gagnent 8 fois sur 10 ou mieux) ; tier 7 : 82
   siteGarrison: {
     camp: { base: 14, pow: 1.7, mix: [0.55, 0.1, 0.35, 0, 0, 0], walls: 0 },
     fort: { base: 40, pow: 1.7, mix: [0.35, 0.25, 0.3, 0, 0.1, 0], walls: 3000 },
-    capitale: { base: 100, pow: 1.7, mix: [0.3, 0.28, 0.25, 0.02, 0.13, 0.02], walls: 9000 },
-    raid: { base: 8, pow: 1.5, mix: [0.4, 0.1, 0.2, 0, 0.3, 0], walls: 0 },
+    capitale: { base: 80, pow: 1.7, mix: [0.3, 0.28, 0.25, 0.02, 0.13, 0.02], walls: 9000 },
+    raid: { base: 8, pow: 1.2, mix: [0.45, 0.1, 0.3, 0, 0.15, 0], walls: 0 },
   },
 
   // Bois aux tiers 1-2, fer 3-4, cuir 5-6, acier 7-8, argent 9, Damas 10. Jamais céleste.
   siteWeaponTier: [1, 1, 2, 2, 3, 3, 4, 4, 5, 6],
-  // Murs : fort de tier 8, 15 800 PV ; capitale de tier 10, 56 800 (~45 s pour 20 engins).
+  // Murs : fort de tier 8, 15 800 PV ; capitale de tier 10, 56 800 (~40 s pour 20 engins).
   siteWallsTierPow: 0.8,
 
-  // Coût = base × tier ^ bribeTierPow. Capitale de tier 7 : environ 2,5 millions.
-  bribeCost: { camp: 2500, fort: 15_000, capitale: 50_000 },
-  bribeTierPow: 2,
+  // Coût = base × tier ^ bribeTierPow, soit 4 à 5 fois l'or de formation de la plus
+  // petite armée qui gagne 9 fois sur 10 à armes égales (mesuré avec le moteur de
+  // bataille). Même puissance que siteGarrison : le rapport tient à tous les tiers.
+  //   camp     tier 3 :   6 500 (armée   1 400) ; tier 8 :  34 000 (armée   7 800)
+  //   fort     tier 3 :  31 000 (armée   7 700) ; tier 8 : 165 000 (armée  40 000)
+  //   capitale tier 5 : 231 000 (armée  62 000) ; tier 10 : 750 000 (armée 190 000)
+  bribeCost: { camp: 1000, fort: 4800, capitale: 15_000 },
+  bribeTierPow: 1.7,
 
   // Équipement et vivres réservés PAR 100 SOLDATS. Repère de force : le fer vaut 1.
   // 100 miliciens = 10 pains + 8 armes en bois : une boulangerie et un atelier.
@@ -162,7 +178,8 @@ export const EQUILIBRAGE: BalanceConfig = {
   lighthouseCapacityBonus: 0.25,
   routesPerPortLevel: 2,
 
-  lootGold: { camp: 500, fort: 4000, capitale: 50_000 },
+  // Toujours moins que bribeCost au même tier, même avec les rabais : payer ne doit jamais rapporter.
+  lootGold: { camp: 200, fort: 1200, capitale: 7000 },
 
   // Index 0 = palissade, 1 = mur de pierre, 2 = muraille.
   wallSlotsLevelMult: [1, 1.5, 2],
@@ -171,7 +188,7 @@ export const EQUILIBRAGE: BalanceConfig = {
   wallAutoMinDefenders: 10,
   wallAutoTier: [1, 3, 5],
   wallAuthority: { chateau: [15, 50, 200], village: [4, 12, 40] },
-  // Repère : un groupe d'engins retire ~215 PV/s à un mur, un groupe de lanciers ~50.
+  // Repère : un engin retire ~70 PV/s à un mur, un lancier ~2,4 ; 100 lanciers percent une palissade en ~8 s.
   wallBattle: { pv: [2000, 6000, 16_000], porteeArchers: [0.15, 0.25, 0.4], protection: [0.2, 0.35, 0.5] },
 
   raidGraceSec: 3600,

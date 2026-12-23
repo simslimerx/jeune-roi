@@ -36,6 +36,6 @@ export const OBJETS_HEROS: HeroItemDef[] = [
   ob('talisman', 'trefle-seche', 1, 2, { kind: 'heroXp', value: 0.1 }),
   ob('talisman', 'fiole-de-la-rebouteuse', 2, 3, { kind: 'healSpeed', value: 0.2 }),
   ob('talisman', 'bourse-sans-fond', 2, 4, { kind: 'lootMult', value: 0.2 }),
-  ob('talisman', 'cle-des-sept-portes', 3, 6, { kind: 'costMult', target: 'soumission', value: -0.1 }, { kind: 'spyPower', value: 0.2 }),
+  ob('talisman', 'cle-des-sept-portes', 3, 6, { kind: 'costMult', target: 'soumission', value: -0.05 }, { kind: 'spyPower', value: 0.2 }),
   ob('talisman', 'larme-du-ciel', 4, 8, { kind: 'heroXp', value: 0.3 }, { kind: 'authorityPower', value: 0.1 }),
 ];

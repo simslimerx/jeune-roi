@@ -574,6 +574,8 @@ export interface WeaponTierDef {
   key: string; // 'bois', 'fer', 'cuir', 'acier', 'argent', 'damas', 'celeste'
   /** Équipement réservé PAR 100 SOLDATS. 1 : armes en bois. 2 : armes. 3 : armes + cuir. ... 7 : armes + acier de Damas + fer céleste. */
   upkeep: Flow[];
+  /** Multiplicateur du coût de formation (UnitDef.trainGold) tant que ce niveau d'armes est choisi : un soldat mieux équipé coûte plus cher. */
+  trainCostMult: number;
   /** Vivres salés exigés en plus du pain par 100 soldats (0 au niveau 1 : la milice vit de pain). */
   vivresPer100: number;
   /** Unités que l'on peut FORMER tant que ce niveau est choisi ; null = toutes celles débloquées. Niveau 1 : lanciers, archers, éclaireurs. */
@@ -987,6 +989,7 @@ export interface BalanceConfig {
   };
   /** Raids : secondes réelles pour répondre ; chance de repousser sans aucun défenseur ; part de morts quand l'infirmerie est pleine. */
   raidAnswerSec: number;
+  /** Vaut partout : chance qu'un raid échoue de lui-même quand aucun défenseur ne protège la case (les tours de guet et les armes en bois libres s'y ajoutent). */
   raidUndefendedOdds: number;
   noBedDeathShare: number;
   /** Lits de blessés offerts par le château. */

@@ -392,6 +392,35 @@ describe('équilibrage', () => {
     for (let i = 1; i < 3; i++) for (const k of ['costMult', 'prodBonus', 'marchBonus', 'goldMult'] as const) expect(q.roadLevels[i]![k]).toBeGreaterThan(q.roadLevels[i - 1]![k]);
   });
 
+  it('fait payer la soumission, sans jamais la rendre rentable', () => {
+    const somme = (k: 'costMult' | 'lootMult') => tousLesEffets.reduce((t, e) => t + (e.kind === k && (e.kind === 'lootMult' || e.target === 'soumission') ? e.value : 0), 0);
+    expect(somme('costMult')).toBeGreaterThanOrEqual(-0.5001);
+    for (const g of ['camp', 'fort', 'capitale'] as const) {
+      for (let tier = 1; tier <= 10; tier++) {
+        const prix = q.bribeCost[g] * tier ** q.bribeTierPow;
+        expect(prix * (1 + somme('costMult')), `${g} ${tier}`).toBeGreaterThan(q.lootGold[g] * tier);
+        // Coût d'une armée régulière aussi nombreuse que la défense : au moins trois fois moins cher.
+        const s = q.siteGarrison[g];
+        const armee = s.mix.reduce((t, m, u) => t + m * s.base * tier ** s.pow * units[UNIT_IDS[u]!].trainGold, 0);
+        expect(prix / armee, `${g} ${tier}`).toBeGreaterThan(3);
+      }
+    }
+  });
+
+  it('garde les raids légers et les constantes de l’armée saines', () => {
+    const r = q.siteGarrison.raid;
+    expect(r.mix[UNIT_IDS.indexOf('cavalier')]).toBeLessThanOrEqual(0.2);
+    expect(r.base * 3 ** r.pow).toBeLessThan(32);
+    expect(q.subdued.capitale.goldPerMin).toBe(q.villageGold[4]);
+    expect(q.subdued.capitale.authority).toBe(q.castleLevels[2]!.authority);
+    expect(q.heroXp.capitale).toBeGreaterThan(q.heroXp.fort);
+    for (const p of [q.raidUndefendedOdds, q.noBedDeathShare, q.spy.minOdds, q.spy.maxOdds, q.spy.lossShare, q.heroXp.defeatShare]) {
+      expect(p).toBeGreaterThan(0);
+      expect(p).toBeLessThan(1);
+    }
+    expect(q.spy.minOdds).toBeLessThan(q.spy.maxOdds);
+  });
+
   it('a 5 niveaux de village et un premier raid après une heure', () => {
     expect(q.villageGold.length).toBe(5);
     expect(q.villageGrowSec.length).toBe(4);

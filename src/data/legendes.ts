@@ -13,7 +13,7 @@ export const LEGENDES: Effect[][] = [
   [{ kind: 'marchSpeed', value: 0.1 }], // 8 le pont du passeur
   [{ kind: 'prodMult', target: 'rucher', value: 0.5 }], // 9 l'abbaye aux abeilles
   [{ kind: 'healSpeed', value: 0.25 }], // 10 la fontaine des blessés
-  [{ kind: 'costMult', target: 'soumission', value: -0.08 }], // 11 le traité de pierre
+  [{ kind: 'costMult', target: 'soumission', value: -0.05 }], // 11 le traité de pierre
   [{ kind: 'prodMult', target: 'mine', value: 0.1 }], // 12 la lanterne du mineur
   [{ kind: 'goldMult', source: 'marches', value: 0.08 }], // 13 la balance des deux soeurs
   [{ kind: 'unitStat', unit: 'archer', stat: 'attaque', value: 0.15 }], // 14 le verger des archers
