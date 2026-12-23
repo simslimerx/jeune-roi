@@ -6,7 +6,7 @@
  *  - `heroPerLevel` vaut dès le niveau 1 (× niveau) ;
  *  - ses 'unitStat' (niveau et objets) ne servent que l'armée qu'il mène ; les autres
  *    effets d'un objet porté valent pour tout le royaume ;
- *  - expérience par combat : les données ne la fixent pas, voir XP ;
+ *  - un pillage vaut la moitié de l'expérience d'un assaut ;
  *  - blessé, il reste avec sa garnison mais ne part pas en mission ; blessé en route, il rentre avec elle.
  */
 import type { Effect, FailReason, GameSim, HeroItemDef, HeroSlot, HeroState, Result } from '../contracts';
@@ -19,8 +19,11 @@ import type { SourceEvenements } from './temps';
 
 const non = (reason: FailReason): { ok: false; reason: FailReason } => ({ ok: false, reason });
 
-/** Expérience d'une victoire = valeur × tier (pillage : moitié ; défaite : quart). */
-export const XP = { camp: 30, fort: 80, capitale: 200, raid: 20 } as const;
+/** Expérience d'un combat, avant les effets. */
+export function xpCombat(jeu: Jeu, genre: 'camp' | 'fort' | 'capitale' | 'raid', tier: number, victoire: boolean): number {
+  const x = jeu.bal.heroXp;
+  return x[genre] * (1 + x.perTier * tier) * (victoire ? 1 : x.defeatShare);
+}
 
 export const xpNiveau = (jeu: Jeu, niveau: number): number => Math.round(jeu.bal.heroXpBase * niveau ** jeu.bal.heroXpPow);
 export const valide = (jeu: Jeu): boolean => jeu.armee.heros.gueri === 0;

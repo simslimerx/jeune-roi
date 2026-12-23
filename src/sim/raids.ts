@@ -1,13 +1,15 @@
 /**
  * Raids : horloge en TEMPS RÉEL (jamais accélérée), effet en temps de jeu.
  *
- * Interprétations retenues (le contrat ne fixe pas ces nombres, voir les constantes) :
+ * Interprétations retenues (voir les constantes ci-dessous pour ce que le contrat ne fixe pas) :
  *  - à chaque échéance, un raid ne vient qu'avec une certaine chance : effet 'raidChance',
  *    puis ce qui protège la case visée (garnisons, tours de guet, remparts) ;
  *  - tier = rang + 1, parfois + 1 : les pillards grandissent avec le royaume ;
- *  - sans réponse après DELAI secondes réelles, la garnison règle l'affaire ;
- *  - sans aucun défenseur, il reste la chance donnée par les tours de guet et par les armes en bois
- *    libres (flowBonus 'garnison'), comme une milice de voisins ;
+ *  - sans réponse après `raidAnswerSec`, la garnison règle l'affaire ;
+ *  - les pillards peuvent renoncer sans combat : armes en bois libres (flowBonus 'garnison') et tour
+ *    de guet, plus `raidUndefendedOdds` si aucun défenseur ne protège la case. Avec des défenseurs,
+ *    le combat s'ajoute, et la chance n'est jamais moindre que sans eux : une poignée de
+ *    soldats ne dessert pas ;
  *  - un raid « enfoncé » par la garnison ne coûte des soldats que s'il y a eu combat ;
  *  - perdu : production locale réduite de raidMalus × (1 + 'raidDamage') pendant raidDurationSec,
  *    dans un disque de raidRadius ; deux raids au même endroit ne se cumulent pas.
@@ -23,7 +25,7 @@ import { LIBRE } from './etat';
 import type { Jeu, RaidActif } from './etat';
 import { annoncer, salirCases } from './evenements';
 import { SUJET, hasard } from './hasard';
-import { XP, blesserHeros, gagnerXp, valide } from './heros';
+import { blesserHeros, gagnerXp, valide, xpCombat } from './heros';
 import { pertesValides, rentrer } from './missions';
 import { defenseursEnceinte, protegeEnceinte } from './remparts';
 import type { SourceEvenements } from './temps';
@@ -31,8 +33,6 @@ import { aucune, compte, moins, plus } from './troupes';
 
 const non = (reason: FailReason): { ok: false; reason: FailReason } => ({ ok: false, reason });
 
-/** Secondes réelles pour répondre. */
-const DELAI = 120;
 /** Chance qu'un raid évite une case couverte par une garnison présente, par une tour de guet. */
 const ECART_GARNISON = 0.5;
 const ECART_GUET = 0.3;
@@ -96,7 +96,7 @@ function declencher(jeu: Jeu): void {
   const tile = l[Math.floor(hasard(jeu, SUJET.raidCase, n) * l.length)];
   if (hasard(jeu, SUJET.raidVient, n) >= chanceRaid(jeu, tile)) return;
   const tier = Math.min(10, 1 + jeu.etat.rank + (hasard(jeu, SUJET.raidTier, n) < 0.35 ? 1 : 0));
-  r.actif = { id: n, tile, tier, limite: jeu.etat.realTime + DELAI, engages: null };
+  r.actif = { id: n, tile, tier, limite: jeu.etat.realTime + jeu.bal.raidAnswerSec, engages: null };
   annoncer(jeu, 'raidIncoming', infoRaid(jeu, r.actif));
 }
 
@@ -142,16 +142,20 @@ function murSuffit(jeu: Jeu, r: RaidActif): boolean {
   return !!e && r.tier <= jeu.bal.wallAutoTier[e.level - 1] && compte(defenseursEnceinte(jeu, e)) >= jeu.bal.wallAutoMinDefenders;
 }
 
-/** Chance que les pillards renoncent sans combat (armes en bois libres, tour de guet). */
-function chanceFuite(jeu: Jeu, r: RaidActif): number {
-  return Math.min(0.9, bonusLibre(jeu, 'garnison') + (guet(jeu, r.tile) ? FUITE_GUET : 0));
+/** Chances de repousser le raid : sans combat (`fuite`), et en tout. */
+function chances(jeu: Jeu, r: RaidActif): { fuite: number; total: number } {
+  const aide = bonusLibre(jeu, 'garnison') + (guet(jeu, r.tile) ? FUITE_GUET : 0);
+  const seule = Math.min(0.9, jeu.bal.raidUndefendedOdds + aide);
+  const { armees } = defenseursRaid(jeu, r);
+  if (armees.length === 0) return { fuite: seule, total: seule };
+  const combat = estimer(jeu, preparerRaid(jeu, r, armees)).winChance;
+  const fuite = Math.min(0.9, aide);
+  const total = 1 - (1 - combat) * (1 - fuite);
+  return total >= seule ? { fuite, total } : { fuite: seule, total: 1 - (1 - combat) * (1 - seule) };
 }
 
 function chanceGarnison(jeu: Jeu, r: RaidActif): number {
-  if (jeu.etat.cheat.autoWin || murSuffit(jeu, r)) return 1;
-  const { armees } = defenseursRaid(jeu, r);
-  const combat = armees.length > 0 ? estimer(jeu, preparerRaid(jeu, r, armees)).winChance : 0;
-  return 1 - (1 - combat) * (1 - chanceFuite(jeu, r));
+  return jeu.etat.cheat.autoWin || murSuffit(jeu, r) ? 1 : chances(jeu, r).total;
 }
 
 export function infoRaid(jeu: Jeu, r: RaidActif): RaidInfo {
@@ -163,7 +167,7 @@ export function infoRaid(jeu: Jeu, r: RaidActif): RaidInfo {
 
 /** Règlement par la garnison seule. */
 function reglerSeul(jeu: Jeu, r: RaidActif): Report {
-  const fuite = murSuffit(jeu, r) || hasard(jeu, SUJET.raidSort, r.id) < chanceFuite(jeu, r) || jeu.etat.cheat.autoWin;
+  const fuite = murSuffit(jeu, r) || hasard(jeu, SUJET.raidSort, r.id) < chances(jeu, r).fuite || jeu.etat.cheat.autoWin;
   const { armees, sources } = defenseursRaid(jeu, r);
   r.engages = sources;
   const setup = preparerRaid(jeu, r, armees);
@@ -211,7 +215,7 @@ export function appliquerRaid(jeu: Jeu, setup: BattleSetup, res: BattleResult, c
     });
     jeu.armee.postes = jeu.armee.postes.filter((p) => compte(p.troops) > 0);
     if (setup.player.some((a) => a.hero)) {
-      heroXp = gagnerXp(jeu, XP.raid * r.tier * (res.victory ? 1 : 0.25));
+      heroXp = gagnerXp(jeu, xpCombat(jeu, 'raid', r.tier, res.victory));
       if (res.heroDown) blesserHeros(jeu);
     }
   }

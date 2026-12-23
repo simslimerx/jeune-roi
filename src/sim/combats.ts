@@ -68,7 +68,13 @@ export function defense(jeu: Jeu, s: Site): Defense {
   };
 }
 
-const effetsUnites = (jeu: Jeu): Effect[] => jeu.effets.filter((e) => e.kind === 'unitStat');
+const effetsBataille = (jeu: Jeu): Effect[] => jeu.effets.filter((e) => e.kind === 'unitStat' || e.kind === 'wallHp');
+
+/** Mur à dessiner : un fort passe à la pierre au tier 4, une capitale à la muraille au tier 7. */
+function niveauMur(kind: BattleKind, tier: number, walls: number): number {
+  if (walls <= 0) return 0;
+  return kind === 'capitale' ? (tier >= 7 ? 3 : 2) : tier >= 4 ? 2 : 1;
+}
 
 function preparer(jeu: Jeu, kind: BattleKind, tier: number, tile: number, player: BattleArmy[], ennemi: Defense): BattleSetup {
   const t = jeu.monde.terrain[tile];
@@ -84,18 +90,20 @@ function preparer(jeu: Jeu, kind: BattleKind, tier: number, tile: number, player
     enemyWeaponTier: ennemi.weaponTier,
     playerEfficiency: efficaciteArmee(jeu),
     landing: false,
-    playerEffects: effetsUnites(jeu),
+    playerEffects: effetsBataille(jeu),
     heroEffects: player.some((a) => a.hero) ? effetsHeros(jeu).filter((e) => e.kind === 'unitStat') : [],
     orders: (['charge', 'volee', 'repli'] as BattleOrder[]).filter((o) => jeu.deblocages.has(`o:${o}`)),
     pillage: false,
     autoWin: jeu.etat.cheat.autoWin,
     siteId: -1,
+    intel: true,
+    wallLevel: niveauMur(kind, tier, ennemi.walls),
     rampart: null,
   };
 }
 
 export function assautLieu(jeu: Jeu, s: Site, player: BattleArmy[], pillage: boolean, landing: boolean): BattleSetup {
-  return { ...preparer(jeu, genreGarde(s)!, tierDe(jeu, s), s.y * MAP_SIZE + s.x, player, defense(jeu, s)), siteId: s.id, pillage, landing };
+  return { ...preparer(jeu, genreGarde(s)!, tierDe(jeu, s), s.y * MAP_SIZE + s.x, player, defense(jeu, s)), siteId: s.id, pillage, landing, intel: !!jeu.armee.renseignements[s.id] };
 }
 
 export function defenseRaid(jeu: Jeu, tile: number, tier: number, player: BattleArmy[]): BattleSetup {
@@ -105,8 +113,15 @@ export function defenseRaid(jeu: Jeu, tile: number, tier: number, player: Battle
 
 export function estimer(jeu: Jeu, s: BattleSetup): BattleEstimate {
   if (s.player.every((a) => a.troops.every((n) => n === 0))) return { winChance: 0, lossRatio: 1, precise: true };
-  const e = jeu.deps.battle ? jeu.deps.battle.estimate(s) : estimerSimple(jeu.data, s);
-  if (s.siteId < 0 || jeu.armee.renseignements[s.siteId]) return { ...e, precise: true };
+  // Le vrai moteur rejoue plusieurs batailles : une même question ne se calcule qu'une fois.
+  const cle = JSON.stringify(s);
+  let e = jeu.estimations.get(cle);
+  if (!e) {
+    e = jeu.deps.battle ? jeu.deps.battle.estimate(s) : estimerSimple(jeu.data, s);
+    if (jeu.estimations.size >= 100) jeu.estimations.clear();
+    jeu.estimations.set(cle, e);
+  }
+  if (s.intel) return { ...e, precise: true };
   return { winChance: 0.5 + (e.winChance - 0.5) * 0.7, lossRatio: e.lossRatio, precise: false };
 }
 

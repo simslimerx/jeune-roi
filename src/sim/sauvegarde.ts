@@ -154,7 +154,7 @@ export function restaurer(jeu: Jeu, brute: SaveData): void {
     jeu.armee = { ...nouvelleArmee(), ...(JSON.parse(JSON.stringify(c.armee)) as Armee) };
     // Une bataille de raid interrompue par la fermeture du jeu se rejoue : on rend le temps de répondre.
     const r = jeu.armee.raids.actif;
-    if (r?.engages) Object.assign(r, { engages: null, limite: etat.realTime + 120 });
+    if (r?.engages) Object.assign(r, { engages: null, limite: etat.realTime + jeu.bal.raidAnswerSec });
   }
   etat.era = c.ere ?? 0;
   for (const s of c.lieuxAjoutes ?? []) {

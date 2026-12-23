@@ -9,7 +9,7 @@
  *  - l'or d'un pillage voyage avec la troupe (plafonné par le portage des survivants) ;
  *    celui d'un lieu soumis est versé tout de suite ;
  *  - espionnage : chance = E / (E + 2 + 2 × tier + éclaireurs ennemis), E = éclaireurs × `espion`
- *    × effets, entre 5 et 95 %. Repérés, les éclaireurs subissent 30 % de pertes ;
+ *    × effets, bornée par `spy.minOdds` et `spy.maxOdds` ;
  *  - si la cible n'existe plus à l'arrivée (lieu déjà soumis, raid réglé, camp démoli), la troupe rentre ;
  *  - renfort : ce qui ne tient pas dans le camp ou sur le rempart rentre. Sur un rempart, seuls
  *    lanciers, archers et épéistes restent.
@@ -25,7 +25,7 @@ import { gagner } from './etat';
 import type { Garnison, Jeu, MissionInterne } from './etat';
 import { annoncer } from './evenements';
 import { SUJET, hasard } from './hasard';
-import { XP, blesserHeros, gagnerXp, trouverObjet, valide } from './heros';
+import { blesserHeros, gagnerXp, trouverObjet, valide, xpCombat } from './heros';
 import { caseLieu, gardeActif, soumettre } from './lieux';
 import { bateaux } from './mer';
 import { appliquerRaid, defenseursRaid, preparerRaid } from './raids';
@@ -235,7 +235,7 @@ function espionner(jeu: Jeu, m: MissionInterne, g: Garnison, siteId: number): vo
   const d = defense(jeu, s);
   const force = (t: Troops): number => t.reduce((a, n, u) => a + n * jeu.data.units[UNIT_IDS[u]].espion, 0);
   const nous = force(g.troops) * Math.max(0, 1 + sommeEffets(jeu, 'spyPower'));
-  const chance = Math.min(0.95, Math.max(0.05, nous / (nous + 2 + 2 * tierDe(jeu, s) + force(d.troops))));
+  const chance = Math.min(jeu.bal.spy.maxOdds, Math.max(jeu.bal.spy.minOdds, nous / (nous + 2 + 2 * tierDe(jeu, s) + force(d.troops))));
   const reussi = jeu.etat.cheat.autoWin || hasard(jeu, SUJET.espion, m.id) < chance;
   const sent = [...g.troops];
   let morts = aucune();
@@ -244,7 +244,7 @@ function espionner(jeu: Jeu, m: MissionInterne, g: Garnison, siteId: number): vo
     jeu.armee.renseignements[siteId] = { siteId, at: jeu.etat.gameTime, troops: d.troops, walls: d.walls, weaponTier: d.weaponTier, loot: d.loot };
     jeu.armee.missionsReussies.espionnage++;
   } else {
-    const pertes = g.troops.map((n, u) => (jeu.data.units[UNIT_IDS[u]].espion > 0 ? Math.ceil(n * 0.3) : 0));
+    const pertes = g.troops.map((n, u) => (jeu.data.units[UNIT_IDS[u]].espion > 0 ? Math.ceil(n * jeu.bal.spy.lossShare) : 0));
     g.troops = moins(g.troops, pertes);
     ({ morts, blesses } = subirPertes(jeu, g, pertes, false));
   }
@@ -321,7 +321,7 @@ function appliquerAssaut(jeu: Jeu, setup: BattleSetup, r: BattleResult): Report 
   const enemyLost = pertesValides(r.enemyLosses, setup.enemy.troops);
   const heros = l.find((m) => m.heros);
   const kind = setup.pillage ? 'pillage' : 'attaque';
-  const base = XP[genre] * tier * (setup.pillage ? 0.5 : 1) * (victoire ? 1 : 0.25);
+  const base = xpCombat(jeu, genre, tier, victoire) * (setup.pillage ? 0.5 : 1);
   const heroXp = heros ? gagnerXp(jeu, base) : 0;
   let itemId: string | null = null;
   let loot = 0;

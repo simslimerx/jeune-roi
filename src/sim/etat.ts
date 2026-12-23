@@ -10,7 +10,7 @@
  */
 import { MAP_SIZE, MAX_ADDED_SITES, RES_COUNT, SiteKind, TERRAIN_COUNT, TILE_COUNT, Terrain } from '../contracts';
 import type {
-  BalanceConfig, BattleApi, BuildingStore, CheatState, Effect, EraMode, EraSpawner, GameData, GameState, GoldBreakdown,
+  BalanceConfig, BattleApi, BattleEstimate, BuildingStore, CheatState, Effect, EraMode, EraSpawner, GameData, GameState, GoldBreakdown,
   Flow, Enceinte, HeroSlot, MissionKind, MissionTarget, Rank, RecipeDef, Report, ShipId, SimEvents, SiteIntel, Troops, WeaponTier, WorldData,
 } from '../contracts';
 
@@ -346,6 +346,8 @@ export interface Jeu {
   armee: Armee;
   /** Trajets terrestres déjà calculés (la terre ne bouge pas). */
   readonly trajets: Map<number, { distance: number; cases: number[] }>;
+  /** Estimations déjà faites, par BattleSetup. */
+  readonly estimations: Map<string, BattleEstimate>;
 
   // ── Débits ──
   readonly produit: Float64Array;
@@ -511,6 +513,7 @@ export function nouveauJeu(monde: WorldData, data: GameData, deps: Jeu['deps']):
     enceinteDe: new Map(),
     armee: nouvelleArmee(),
     trajets: new Map(),
+    estimations: new Map(),
     produit: new Float64Array(RES_COUNT),
     utilise: new Float64Array(RES_COUNT),
     ratio: new Float64Array(RES_COUNT).fill(1),

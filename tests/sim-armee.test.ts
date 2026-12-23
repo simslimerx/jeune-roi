@@ -242,6 +242,7 @@ describe('formation et entretien', () => {
     donner(s, 1, { lancier: 100 });
     expect(s.setWeaponTier(4)).toEqual({ ok: true });
     expect(s.trainable(caserne)).toEqual(['lancier', 'epeiste']);
+    expect(s.trainCost('lancier', 100).gold).toBe(Math.ceil(100 * DATA.units.lancier.trainGold * B.weaponTiers[3].trainCostMult * (1 + s.effectSum('trainCost')) - 1e-9));
     const d = B.weaponTiers[3];
     const f = Math.max(0.1, 1 + s.effectSum('armyUpkeep'));
     const u = s.armyStatus().upkeep;
@@ -316,7 +317,7 @@ describe('missions', () => {
     const p = s.prepareAssault(site(campFacile));
     if (!p.ok) throw new Error(p.reason);
     expect(p.setup.player.map((a) => a.garrisonId)).toEqual([1, 2]);
-    expect(p.setup).toMatchObject({ kind: 'camp', siteId: campFacile.id, pillage: false, landing: false, playerWeaponTier: 1, enemyWeaponTier: B.siteWeaponTier[campFacile.tier - 1] });
+    expect(p.setup).toMatchObject({ kind: 'camp', siteId: campFacile.id, pillage: false, landing: false, intel: false, wallLevel: 0, playerWeaponTier: 1, enemyWeaponTier: B.siteWeaponTier[campFacile.tier - 1] });
     const or = s.state.gold;
     const r = s.autoAssault(site(campFacile));
     if (!r.ok) throw new Error(r.reason);
@@ -376,7 +377,7 @@ describe('missions', () => {
     const plein = Math.floor(B.lootGold.camp * campFacile.tier * B.pillageShare);
     envoyer(s, 'pillage', [1], site(campFacile));
     expect(s.autoAssault(site(campFacile))).toMatchObject({ ok: true, report: { loot: plein } });
-    envoyer(s, 'pillage', [1].filter(() => (s.advance(600, 0), true)), site(campFacile));
+    envoyer(s, 'pillage', [1].filter(() => (s.advance(B.pillageRegenSec / 3, 0), true)), site(campFacile));
     const encore = s.autoAssault(site(campFacile));
     if (!encore.ok) throw new Error(encore.reason);
     expect(encore.report.loot).toBeLessThan(plein);
@@ -400,6 +401,8 @@ describe('missions', () => {
     expect(vus).toBeGreaterThan(3);
     expect(s.siteIntel(campFacile.id)).not.toBeNull();
     expect(s.quoteMission('attaque', [1], site(campFacile))).toMatchObject({ ok: true, estimate: { precise: true } });
+    envoyer(s, 'attaque', [1], site(campFacile));
+    expect(s.prepareAssault(site(campFacile))).toMatchObject({ ok: true, setup: { intel: true } });
     s.markReportRead(s.reports()[0].id);
     expect(s.reports()[0].read).toBe(true);
   });
@@ -478,8 +481,24 @@ describe('missions', () => {
   });
 });
 
+describe('BattleSetup', () => {
+  it('porte le niveau des murs et les effets de remparts', () => {
+    const s = riche({ tout: true });
+    donner(s, 1, { lancier: 10 });
+    const f = lieu(SiteKind.Fort);
+    envoyer(s, 'attaque', [1], site(f));
+    const p = s.prepareAssault(site(f));
+    if (!p.ok) throw new Error(p.reason);
+    expect(p.setup.walls).toBeGreaterThan(0);
+    expect([1, 2, 3]).toContain(p.setup.wallLevel);
+    expect(p.setup.intel).toBe(false);
+    expect(p.setup.playerEffects.reduce((a, e) => (e.kind === 'wallHp' ? a + e.value : a), 0)).toBeCloseTo(s.effectSum('wallHp'));
+    expect(s.effectSum('wallHp')).toBeGreaterThan(0);
+  });
+});
+
 describe('blessés, héros', () => {
-  it('au-delà des lits, un blessé sur deux succombe', () => {
+  it('au-delà des lits, une part des blessés succombe', () => {
     const s = riche({ tout: true, deps: issue(true, 1) });
     s.upgrade(s.state.buildingAt[depart]);
     donner(s, 1, { lancier: 300 });
@@ -488,13 +507,13 @@ describe('blessés, héros', () => {
     if (!r.ok) throw new Error(r.reason);
     const part = B.woundedShare.victoire + s.effectSum('woundedShare');
     const lits = s.armyStatus().infirmaryBeds;
-    expect(lits).toBe(B.infirmaryBeds);
+    expect(lits).toBe(B.castleBeds);
     const touches = Math.round(300 * part);
-    expect(Math.abs(compte(r.report.wounded) - (lits + (touches - lits) / 2))).toBeLessThanOrEqual(2);
+    expect(Math.abs(compte(r.report.wounded) - (lits + (touches - lits) * (1 - B.noBedDeathShare)))).toBeLessThanOrEqual(2);
     expect(compte(r.report.wounded) + compte(r.report.dead)).toBe(300);
     const avant = s.armyStatus().healPerMin;
     poser(s, 'infirmerie');
-    expect(s.armyStatus().infirmaryBeds).toBe(2 * B.infirmaryBeds);
+    expect(s.armyStatus().infirmaryBeds).toBe(B.castleBeds + B.infirmaryBeds);
     expect(s.armyStatus().healPerMin).toBeGreaterThan(avant);
   });
 

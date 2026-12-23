@@ -51,15 +51,10 @@ export function refaireAutorite(jeu: Jeu): void {
   for (const s of jeu.monde.sites) if (s.guardRadius > 0 && jeu.etat.siteState[s.id] >= SiteState.Acquis) rayonnerLieu(jeu, s);
 }
 
-/**
- * Points de score d'un lieu soumis. Les données n'en fixent pas : on reprend ceux
- * de nos propres places fortes (camp -> campement, fort -> camp fortifié, capitale -> forteresse royale).
- */
+/** Points de score d'un lieu soumis. */
 export function autoriteLieu(jeu: Jeu, genre: SiteKind): number {
-  const { campLevels, castleLevels } = jeu.bal;
-  if (genre === SiteKind.Camp) return campLevels[0].authority;
-  if (genre === SiteKind.Fort) return campLevels[1].authority;
-  return genre === SiteKind.Capitale ? castleLevels[castleLevels.length - 1].authority : 0;
+  const { subdued } = jeu.bal;
+  return (genre === SiteKind.Camp ? subdued.camp : genre === SiteKind.Fort ? subdued.fort : subdued.capitale).authority;
 }
 
 /** Un lieu soumis rayonne sur son ancienne zone gardée. */

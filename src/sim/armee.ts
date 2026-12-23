@@ -8,8 +8,9 @@
  *  - une caserne ou une infirmerie à court de débits travaille au ralenti, jamais
  *    sous `armyMinEfficiency` ;
  *  - un bâtiment de formation mène de front autant de lots que son niveau ; les autres attendent ;
- *  - lits : le château en offre autant qu'une infirmerie de niveau 1. Au-delà, un
- *    blessé sur deux succombe (c'est ce qui donne un sens au nombre de lits) ;
+ *  - lits : ceux du château (`castleBeds`) et des infirmeries. Au-delà, une part des
+ *    blessés succombe (`noBedDeathShare`) ;
+ *  - le prix d'un lot est celui du niveau d'armes choisi au moment de l'ordre ;
  *  - changer de niveau d'armes est gratuit et immédiat. Si le bâtiment exigé disparaît,
  *    l'armée redescend au meilleur niveau encore permis ;
  *  - un camp qui a des soldats ou un lot en route : 'occupe' ; une mission : 'occupe-mission'.
@@ -241,7 +242,7 @@ function formables(jeu: Jeu, batimentId: number): UnitId[] {
   return UNIT_IDS.filter((u) => jeu.data.units[u].trainedIn === lieu && debloquee(jeu, u) && (!permises || permises.includes(u)));
 }
 
-const prixFormation = (jeu: Jeu, u: UnitId, n: number): number => Math.ceil(jeu.data.units[u].trainGold * n * Math.max(0.1, 1 + sommeEffets(jeu, 'trainCost')) - EPS);
+const prixFormation = (jeu: Jeu, u: UnitId, n: number): number => Math.ceil(jeu.data.units[u].trainGold * n * defArmes(jeu, jeu.armee.armes).trainCostMult * Math.max(0.1, 1 + sommeEffets(jeu, 'trainCost')) - EPS);
 const vitesseFormation = (jeu: Jeu): number => Math.max(0.1, 1 + sommeEffets(jeu, 'trainSpeed'));
 
 function ralenti(jeu: Jeu, batimentId: number): number {
@@ -308,7 +309,7 @@ const totalBlesses = (jeu: Jeu): number => jeu.armee.garnisons.reduce((n, g) => 
 /** Lits, et soldats guéris par minute. */
 export function infirmerie(jeu: Jeu): { lits: number; parMin: number } {
   const b = jeu.etat.buildings;
-  let lits = jeu.bal.infirmaryBeds;
+  let lits = jeu.bal.castleBeds;
   let parMin = jeu.bal.baseHealPerMin;
   for (const d of jeu.data.buildings) {
     if (d.military !== 'infirmerie' || jeu.nbParType[d.type] === 0) continue;
@@ -331,7 +332,7 @@ export function subirPertes(jeu: Jeu, g: Garnison, pertes: Troops, victoire: boo
   const libres = Math.max(0, infirmerie(jeu).lits - totalBlesses(jeu));
   const n = compte(blesses);
   if (n > libres) {
-    const garde = (libres + (n - libres) / 2) / n;
+    const garde = (libres + (n - libres) * (1 - jeu.bal.noBedDeathShare)) / n;
     blesses = blesses.map((x) => Math.floor(x * garde));
   }
   g.blesses = plus(g.blesses, blesses);

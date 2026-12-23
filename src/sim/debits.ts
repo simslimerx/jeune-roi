@@ -20,6 +20,7 @@
 import { MAP_SIZE, RES_COUNT, SiteKind, SiteState, TileFlag } from '../contracts';
 import type { BuildingDef, Flow, FlowLine } from '../contracts';
 import { autoriteLieu, pointsAutorite } from './autorite';
+import { genreGarde, tierDe } from './combats';
 import { codeRessources } from './combos';
 import { PLANCHER, sommeEffets } from './effets';
 import { nouvelOr } from './etat';
@@ -306,6 +307,16 @@ export function calculerImpotsLocaux(jeu: Jeu): void {
   jeu.impotsLocaux.sort((a, b) => a.combo.cle - b.combo.cle);
 }
 
+/** Or par minute des lieux soumis, avant les effets. */
+export function orVassaux(jeu: Jeu): number {
+  let v = 0;
+  for (const s of jeu.monde.sites) {
+    const genre = genreGarde(s);
+    if (genre && jeu.etat.siteState[s.id] >= SiteState.Acquis) v += jeu.bal.subdued[genre].goldPerMin * (1 + jeu.bal.subdued.goldPerTier * tierDe(jeu, s));
+  }
+  return v;
+}
+
 /** Or par minute et score d'Autorité (les deux dépendent des débits libres). */
 export function calculerOr(jeu: Jeu): void {
   const { bal, data, etat } = jeu;
@@ -331,8 +342,8 @@ export function calculerOr(jeu: Jeu): void {
     villages += bal.villageGold[n - 1] * (n >= 4 ? 1 + villes : 1) * k;
   }
   o.villages = villages * facteurVillages(jeu);
-  // Une capitale soumise est une cité vassale : l'or d'un village au plus haut niveau, sans route.
-  o.villages += jeu.lieuxAcquis[SiteKind.Capitale] * bal.villageGold[bal.villageGold.length - 1] * (1 + villes) * mv;
+  // Lieux soumis : or des vassaux, sans route.
+  o.villages += orVassaux(jeu) * mv;
 
   let marches = 0;
   let maritime = 0;

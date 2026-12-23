@@ -4,7 +4,7 @@
  * Interprétations retenues :
  *  - une Ère s'achève quand toutes SES capitales sont soumises ; on peut en lancer une
  *    autre avant (plusieurs récompenses restent alors à gagner) ;
- *  - mode 'auto' : DELAI secondes de jeu après le couronnement, la fin de la dernière Ère ou le
+ *  - mode 'auto' : `eraAutoDelaySec` secondes de jeu après le couronnement, la fin de la dernière Ère ou le
  *    passage en 'auto' ; faute de place, nouvel essai après le même délai ;
  *  - aucune place libre : 'limite'. Le numéro d'Ère n'avance que si des rivaux arrivent.
  */
@@ -18,7 +18,6 @@ import { ilesPossedees } from './progression';
 import type { SourceEvenements } from './temps';
 
 const non = (reason: FailReason): { ok: false; reason: FailReason } => ({ ok: false, reason });
-const DELAI = 600;
 const CAPITALES_MAX = 20;
 
 /** Inscrit un lieu dans le monde : liste, case, zone gardée (tout le disque sauf la Mer et les autres zones). */
@@ -91,14 +90,14 @@ export function majEres(jeu: Jeu): void {
     annoncer(jeu, 'eraCompleted', { era: n, def: defEre(jeu, n) });
   }
   if (etat.eraMode !== 'auto' || etat.worldVictory) e.prochaine = -1;
-  else if (e.prochaine < 0 && e.finies.length === etat.era && jeu.deps.spawnEra) e.prochaine = etat.gameTime + DELAI;
+  else if (e.prochaine < 0 && e.finies.length === etat.era && jeu.deps.spawnEra) e.prochaine = etat.gameTime + jeu.bal.eraAutoDelaySec;
 }
 
 export const ARRIVEES: SourceEvenements = {
   horloge: 'jeu',
   prochain: (jeu) => (jeu.armee.eres.prochaine < 0 ? Infinity : jeu.armee.eres.prochaine),
   traiter(jeu) {
-    if (!commencer(jeu).ok) jeu.armee.eres.prochaine = jeu.etat.gameTime + DELAI;
+    if (!commencer(jeu).ok) jeu.armee.eres.prochaine = jeu.etat.gameTime + jeu.bal.eraAutoDelaySec;
   },
 };
 

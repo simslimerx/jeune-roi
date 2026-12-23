@@ -121,7 +121,7 @@ describe('raids', () => {
     expect(recomputeAll(s)).toEqual([]);
   }, 30_000);
 
-  it('la garnison se bat, seule ou sous nos ordres ; elle a 120 s réelles', () => {
+  it('la garnison se bat, seule ou sous nos ordres ; elle a un délai réel pour répondre', () => {
     const s = riche(8, issue(true));
     donner(s, { lancier: 40 });
     attendre(s);
@@ -140,9 +140,9 @@ describe('raids', () => {
     expect(s.pendingRaid()).toBeNull();
     attendre(s);
     const fin = suivre(s, 'raidResolved');
-    s.advance(115, 115);
+    s.advance(B.raidAnswerSec - 15, B.raidAnswerSec - 15);
     expect(fin).toEqual([]);
-    s.advance(10, 10);
+    s.advance(20, 20);
     expect(fin).toEqual([expect.objectContaining({ repelled: true })]);
     attendre(s);
     expect(s.answerRaid('garnison')).toEqual({ ok: true });
@@ -177,6 +177,19 @@ describe('raids', () => {
     if (!p.ok || !p.setup) throw new Error('bataille attendue');
     expect(p.setup.rampart).toMatchObject({ level: 1, segments: l.length });
     expect(compte(p.setup.rampart!.onWall)).toBeGreaterThan(0);
+    // Sans rien ni personne, il reste raidUndefendedOdds ; une poignée de soldats ne dessert jamais.
+    const seul = riche(12, issue(false));
+    seul.advance(1, 1);
+    noyau(seul).reservations.fill(0);
+    noyau(seul).sale.debits = true;
+    finir(noyau(seul));
+    noyau(seul).armee.raids.actif = { id: 998, tile: bord, tier: 5, limite: 1e9, engages: null };
+    expect(seul.pendingRaid()!.garrisonOdds).toBeCloseTo(B.raidUndefendedOdds);
+    seul.build(type('guet'), depart + 10);
+    const aide = seul.pendingRaid()!.garrisonOdds;
+    expect(aide).toBeGreaterThan(B.raidUndefendedOdds);
+    donner(seul, { lancier: 1 });
+    expect(seul.pendingRaid()!.garrisonOdds).toBeGreaterThanOrEqual(aide);
     noyau(s).armee.raids.actif!.engages = null;
     s.answerRaid('garnison');
     expect(s.reports()[0]).toMatchObject({ kind: 'raid', victory: true });
@@ -260,7 +273,7 @@ describe('Ères', () => {
 
     // Mode automatique : la suivante vient seule.
     s.setEraMode('auto');
-    s.advance(599, 0);
+    s.advance(B.eraAutoDelaySec - 1, 0);
     expect(s.state.era).toBe(1);
     s.advance(2, 0);
     expect(s.state.era).toBe(2);
