@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Le Jeune Roi : sons et musique</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light; --encre: #2b2118; --papier: #f3e8cf; --carte: #fffaf0; --trait: #8a6d45; --or: #b5791a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--papier); color: var(--encre); font: 17px/1.45 Georgia, 'Times New Roman', serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  h2 { font-size: 1.15rem; margin: 28px 0 10px; }
+  .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  button { min-height: 48px; padding: 8px 10px; font: inherit; color: inherit; background: var(--carte); border: 2px solid var(--trait); border-radius: 8px; cursor: pointer; }
+  button:active { transform: translateY(1px); }
+  button[aria-pressed='true'] { background: var(--or); border-color: var(--encre); color: #fff; font-weight: bold; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #1f5f8b; outline-offset: 2px; }
+  label { display: block; margin-top: 8px; }
+  input[type='range'] { width: 100%; height: 44px; accent-color: var(--or); }
+  #etat { min-height: 1.5em; margin: 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sons et musique</h1>
+  <p id="etat" role="status"></p>
+  <h2>Musique</h2>
+  <div id="humeurs" class="grille"></div>
+  <h2>Effets</h2>
+  <div id="effets" class="grille"></div>
+  <h2>Volumes</h2>
+  <label for="volume-musique">Musique</label>
+  <input id="volume-musique" type="range" min="0" max="100" value="70">
+  <label for="volume-effets">Effets</label>
+  <input id="volume-effets" type="range" min="0" max="100" value="80">
+  <h2>Essais</h2>
+  <div class="grille">
+    <button id="rafale" type="button">Rafale de 50 achats</button>
+    <button id="pause" type="button">Simuler un onglet caché</button>
+  </div>
+</main>
+<script type="module" src="/src/audio/demo.ts"></script>
+</body>
+</html>
