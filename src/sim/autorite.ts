@@ -8,8 +8,8 @@
  * rabais plein couvre plus de terrain. Tout est en nombres entiers : ajouter
  * puis retirer un bâtiment remet la carte exactement comme avant.
  */
-import { MAP_SIZE } from '../contracts';
-import type { BuildingDef } from '../contracts';
+import { MAP_SIZE, SiteKind, SiteState } from '../contracts';
+import type { BuildingDef, Site } from '../contracts';
 import { LIBRE } from './etat';
 import type { Jeu } from './etat';
 
@@ -48,6 +48,23 @@ export function refaireAutorite(jeu: Jeu): void {
   for (let id = 0; id < b.count; id++) {
     if (b.type[id] !== LIBRE) rayonnerBatiment(jeu, jeu.data.buildings[b.type[id]], b.level[id], b.tile[id], 1);
   }
+  for (const s of jeu.monde.sites) if (s.guardRadius > 0 && jeu.etat.siteState[s.id] >= SiteState.Acquis) rayonnerLieu(jeu, s);
+}
+
+/**
+ * Points de score d'un lieu soumis. Les données n'en fixent pas : on reprend ceux
+ * de nos propres places fortes (camp -> campement, fort -> camp fortifié, capitale -> forteresse royale).
+ */
+export function autoriteLieu(jeu: Jeu, genre: SiteKind): number {
+  const { campLevels, castleLevels } = jeu.bal;
+  if (genre === SiteKind.Camp) return campLevels[0].authority;
+  if (genre === SiteKind.Fort) return campLevels[1].authority;
+  return genre === SiteKind.Capitale ? castleLevels[castleLevels.length - 1].authority : 0;
+}
+
+/** Un lieu soumis rayonne sur son ancienne zone gardée. */
+export function rayonnerLieu(jeu: Jeu, s: Site): void {
+  rayonner(jeu, s.y * MAP_SIZE + s.x, s.guardRadius, 100, 1);
 }
 
 /** Points de score d'un bâtiment à un niveau (tables propres au château et aux camps). */

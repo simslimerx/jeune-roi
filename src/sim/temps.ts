@@ -3,13 +3,18 @@
  * vaut débit × durée. `avancer` découpe donc le pas demandé aux événements, et
  * un pas de 100 s donne le même état que 100 pas de 1 s.
  *
- * Pour brancher une mécanique (voir villages.ts ; plus tard formation, mission,
- * guérison, fin de raid) : ajouter une source à SOURCES. Elle annonce en temps
+ * Pour brancher une mécanique (villages.ts, armee.ts, missions.ts, raids.ts... en donnent des
+ * exemples) : ajouter une source à SOURCES. Elle annonce en temps
  * ABSOLU la date de son prochain événement, et le traite quand elle est atteinte.
  */
 import type { Jeu } from './etat';
 import { finir, perime } from './cycle';
 import { prochainObjectifOr } from './progression';
+import { FORMATION, SOINS } from './armee';
+import { ARRIVEES } from './eres';
+import { CONVALESCENCE } from './heros';
+import { MARCHES } from './missions';
+import { ACCALMIES, RAIDS } from './raids';
 import { CROISSANCE } from './villages';
 
 export interface SourceEvenements {
@@ -25,6 +30,13 @@ export const SOURCES: SourceEvenements[] = [
   // Objectif « amasser de l'or » : validé par `finir` au moment exact où il est atteint.
   { horloge: 'jeu', prochain: prochainObjectifOr, traiter: () => {} },
   CROISSANCE,
+  FORMATION,
+  SOINS,
+  CONVALESCENCE,
+  MARCHES,
+  ACCALMIES,
+  RAIDS,
+  ARRIVEES,
 ];
 
 /** Garde-fou : une source qui ne repousserait pas son événement ne fige pas le jeu. */

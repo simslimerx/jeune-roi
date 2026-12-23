@@ -1,6 +1,5 @@
 /**
- * Remparts : pose en ligne et enceintes. Les troupes viendront avec l'armée
- * (`linkedCamp` = -1, `posted` et `defenders` vides d'ici là).
+ * Remparts : pose en ligne, enceintes, soldats postés.
  *
  * Interprétations retenues :
  *  - l'id d'une enceinte EST l'index de sa plus petite case ;
@@ -10,18 +9,23 @@
  *  - le château et chaque village ne donnent leur bonus d'Autorité qu'une fois :
  *    à l'enceinte du plus haut niveau (la plus petite case départage) ;
  *  - tracer sur un segment d'un niveau inférieur l'améliore jusqu'au niveau voulu ;
+ *  - camp relié : dans l'enceinte, ou à 2 cases au plus d'un élément ; s'il y en a
+ *    plusieurs, le premier bâti (le château d'abord) ;
+ *  - des soldats postés dont le rempart disparaît, ou n'a plus assez de places, rentrent d'eux-mêmes ;
  *  - `missingFlows` = ce qui manque de débit libre pour l'entretien ajouté ; c'est un
  *    avertissement, la pose reste permise (la pénurie ralentit, elle ne bloque pas).
  */
-import { MAP_SIZE, SiteKind, SiteState, TileFlag, UNIT_COUNT } from '../contracts';
-import type { BuildingDef, Enceinte, Flow, GameSim, Result } from '../contracts';
+import { MAP_SIZE, SiteKind, SiteState, TileFlag, UNIT_COUNT, UNIT_IDS, WALL_UNITS } from '../contracts';
+import type { BuildingDef, Enceinte, Flow, GameSim, Result, Troops } from '../contracts';
+import { garnison, garnisonsDe, rejoindre } from './armee';
 import { debloque, defDe, lieuBloque, niveauMax, passerNiveau, poser } from './batiments';
 import { possedee } from './cases';
 import { aLibre, libre } from './debits';
 import { sommeEffets } from './effets';
 import { LIBRE, estCase, payer, peutPayer } from './etat';
-import type { Jeu } from './etat';
+import type { Jeu, Poste } from './etat';
 import { annoncer } from './evenements';
+import { aucune, compte, limiter, places, plus } from './troupes';
 
 const typeMur = (jeu: Jeu, wall: 'mur' | 'porte'): BuildingDef | undefined => jeu.data.buildings.find((d) => d.wall === wall);
 
@@ -106,7 +110,7 @@ export function construireRempart(jeu: Jeu, cases: ArrayLike<number>, niveau: nu
 const COTES = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const;
 
 /** Cases enfermées : ce qu'une marche (diagonales permises) partie de l'extérieur n'atteint pas. */
-function interieur(jeu: Jeu, tiles: number[]): number[] {
+export function interieur(tiles: ArrayLike<number> & Iterable<number>): number[] {
   let x0 = MAP_SIZE;
   let y0 = MAP_SIZE;
   let x1 = 0;
@@ -183,7 +187,7 @@ export function composerEnceintes(jeu: Jeu): Enceinte[] {
       e.level = Math.min(e.level, b.level[id]);
       e.slots += d.garrisonSlots * bal.wallSlotsLevelMult[b.level[id] - 1];
     }
-    const dedans = interieur(jeu, tiles);
+    const dedans = interieur(tiles);
     e.closed = dedans.length > 0;
     e.enclosedTiles = dedans.length;
     for (const i of dedans) {
@@ -192,6 +196,8 @@ export function composerEnceintes(jeu: Jeu): Enceinte[] {
       if (s >= 0 && monde.sites[s].kind === SiteKind.Village && etat.siteState[s] >= SiteState.Acquis) e.enclosedVillages.push(s);
     }
     e.enclosedVillages.sort((x, y) => x - y);
+    const la = new Set(dedans);
+    e.linkedCamp = jeu.armee.camps.map((c) => c.id).find((id) => la.has(b.tile[id]) || tiles.some((i) => distance2(i, b.tile[id]) <= 4)) ?? -1;
     l.push(e);
   }
   // Bonus : le meilleur rempart de chaque lieu, une seule fois.
@@ -216,8 +222,69 @@ export function majEnceintes(jeu: Jeu): void {
   jeu.enceintes = composerEnceintes(jeu);
   jeu.enceinteDe.clear();
   for (const e of jeu.enceintes) for (const i of e.tiles) jeu.enceinteDe.set(i, e.id);
+  rapatrier(jeu);
   jeu.sale.or = true;
   if (avant > 0 || jeu.enceintes.length > 0) annoncer(jeu, 'enceintesChanged', {});
+}
+
+// ── Soldats sur le mur ──
+
+function distance2(a: number, b: number): number {
+  return ((a % MAP_SIZE) - (b % MAP_SIZE)) ** 2 + (((a / MAP_SIZE) | 0) - ((b / MAP_SIZE) | 0)) ** 2;
+}
+
+const placesTotales = (jeu: Jeu, e: Enceinte): number => Math.floor(e.slots * (1 + sommeEffets(jeu, 'wallSlots')) + 1e-9);
+const postesDe = (jeu: Jeu, id: number): Poste[] => jeu.armee.postes.filter((p) => jeu.enceinteDe.get(p.tile) === id);
+const postesTroupes = (l: Poste[]): Troops => l.reduce((t, p) => plus(t, p.troops), aucune());
+
+/** Places encore libres pour des soldats postés. */
+export function placesEnceinte(jeu: Jeu, e: Enceinte): number {
+  return placesTotales(jeu, e) - places(jeu, postesTroupes(postesDe(jeu, e.id)));
+}
+
+/** Défenseurs effectifs : soldats postés, puis ceux du camp relié, dans la limite des places (archers d'abord). */
+export function defenseursEnceinte(jeu: Jeu, e: Enceinte): Troops {
+  const postes = postesTroupes(postesDe(jeu, e.id));
+  if (e.linkedCamp < 0) return postes;
+  const camp = garnisonsDe(jeu, e.linkedCamp).reduce((t, g) => (g.missionId < 0 ? plus(t, g.troops) : t), aucune());
+  const surMur = camp.map((n, u) => (WALL_UNITS.includes(UNIT_IDS[u]) ? n : 0));
+  return plus(postes, limiter(jeu, surMur, placesTotales(jeu, e) - places(jeu, postes), [2, 0, 1, 3, 4, 5]));
+}
+
+/** L'enceinte du plus haut niveau qui protège une case : fermée autour d'elle, ou garnie et toute proche. */
+export function protegeEnceinte(jeu: Jeu, tile: number): Enceinte | null {
+  let mieux: Enceinte | null = null;
+  const R2 = jeu.bal.wallProtectRadius ** 2;
+  for (const e of jeu.enceintes) {
+    if (mieux && mieux.level >= e.level) continue;
+    const proche = compte(defenseursEnceinte(jeu, e)) > 0 && e.tiles.some((i) => distance2(i, tile) <= R2);
+    if (proche || (e.closed && interieur(e.tiles).includes(tile))) mieux = e;
+  }
+  return mieux;
+}
+
+function rappeler(jeu: Jeu, l: Poste[]): void {
+  jeu.armee.postes = jeu.armee.postes.filter((p) => !l.includes(p));
+  for (const p of l) {
+    const g = garnison(jeu, p.garnisonId);
+    if (g) rejoindre(jeu, g, p.troops);
+  }
+}
+
+/** Après un changement des murs : rentrent les soldats sans rempart, ou en trop. */
+function rapatrier(jeu: Jeu): void {
+  rappeler(jeu, jeu.armee.postes.filter((p) => !jeu.enceinteDe.has(p.tile)));
+  for (const e of jeu.enceintes) {
+    for (let l = postesDe(jeu, e.id); l.length > 0 && placesEnceinte(jeu, e) < 0; l = postesDe(jeu, e.id)) rappeler(jeu, [l[l.length - 1]]);
+  }
+}
+
+function rappelerEnceinte(jeu: Jeu, id: number): Result {
+  const l = postesDe(jeu, id);
+  if (l.length === 0) return { ok: false, reason: jeu.enceintes.some((e) => e.id === id) ? 'troupes' : 'invalide' };
+  rappeler(jeu, l);
+  annoncer(jeu, 'enceintesChanged', {});
+  return { ok: true };
 }
 
 export function methodesRemparts(jeu: Jeu, finirSiOk: <T extends { ok: boolean }>(a: () => T) => T): Pick<
@@ -227,8 +294,14 @@ export function methodesRemparts(jeu: Jeu, finirSiOk: <T extends { ok: boolean }
     quoteWall: (tiles, level) => devisRempart(jeu, tiles, level),
     buildWall: (tiles, level) => finirSiOk(() => construireRempart(jeu, tiles, level)),
     maxWallLevel: () => niveauRempartMax(jeu),
-    enceintes: () => jeu.enceintes.map((e) => ({ ...e, slots: Math.floor(e.slots * (1 + sommeEffets(jeu, 'wallSlots')) + 1e-9) })),
+    enceintes: () => jeu.enceintes.map((e) => {
+      const l = postesDe(jeu, e.id);
+      return {
+        ...e, slots: placesTotales(jeu, e), posted: postesTroupes(l), postedFrom: l.length > 0 ? (garnison(jeu, l[0].garnisonId)?.campId ?? -1) : -1,
+        defenders: defenseursEnceinte(jeu, e),
+      };
+    }),
     enceinteAt: (tile) => jeu.enceinteDe.get(tile) ?? -1,
-    recallEnceinte: () => ({ ok: false, reason: 'verrouille' }),
+    recallEnceinte: (id) => finirSiOk(() => rappelerEnceinte(jeu, id)),
   };
 }

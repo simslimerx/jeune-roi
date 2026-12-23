@@ -67,6 +67,7 @@ export function comboDe(jeu: Jeu, code: number, niveau: number): Combo {
     impots: royaume ? 0 : or('impots', 'tout'),
     voisinage: somme('adjacencyMult'),
     capacite: somme('shipCapacity'),
+    entretien: somme('armyUpkeep'),
     e: 1,
   };
   for (const d of jeu.data.buildings) {

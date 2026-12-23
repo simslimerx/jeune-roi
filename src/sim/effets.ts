@@ -1,6 +1,6 @@
 /**
  * Système d'effets : la somme des Effect actifs (rangs, recherches, légendes,
- * recettes de royaume ; les Ères et reliques s'ajouteront dans `rassembler`).
+ * Ères terminées, objets du héros, recettes de royaume).
  *
  * Deux temps, car une recette de royaume vaut selon l'efficacité de son
  * entrepôt, qui dépend des débits, qui dépendent des effets : `preparerEffets`
@@ -32,6 +32,9 @@ function rassembler(jeu: Jeu): Effect[] {
       .sort((a, b) => a.legendId - b.legendId);
     for (const s of acquises) l.push(...(data.legendEffects[s.legendId] ?? []));
   }
+  // Récompenses des Ères terminées, et objets du héros (leurs 'unitStat' ne valent que pour l'armée qu'il mène).
+  for (const n of [...jeu.armee.eres.finies].sort((a, b) => a - b)) l.push(...data.eras[Math.min(n, data.eras.length) - 1].reward.effects);
+  for (const o of data.heroItems) if (jeu.armee.heros.equipes[o.slot] === o.id) l.push(...o.effects.filter((e) => e.kind !== 'unitStat'));
   return l;
 }
 
@@ -100,6 +103,7 @@ export function preparerEffets(jeu: Jeu): void {
     m.conso[d.type] = 1 + sommePourType(jeu.effets, 'upkeepMult', d);
   }
   m.voisinageBase = 1 + additionner(jeu.effets, 'adjacencyMult');
+  m.entretienBase = 1 + additionner(jeu.effets, 'armyUpkeep');
   m.capaciteBase = 1 + additionner(jeu.effets, 'shipCapacity');
   m.rayonEntrepot = Math.floor(jeu.bal.warehouseRadius + additionner(jeu.effets, 'warehouseRadius'));
 }

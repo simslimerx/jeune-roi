@@ -1,4 +1,4 @@
-/** Aucune dérive : 3 000 opérations au hasard, routes, entrepôts, remparts, villages, temps et sauvegardes compris. */
+/** Aucune dérive : 3 000 opérations au hasard, routes, entrepôts, remparts, villages, armée, raids, temps et sauvegardes compris. */
 import { describe, expect, it } from 'vitest';
 import { MAP_SIZE, RES_COUNT, Res, TileFlag } from '../src/contracts';
 import type { GameSim, SaveData } from '../src/contracts';
@@ -26,6 +26,7 @@ describe('aucune dérive', () => {
     s.enableCheats();
     s.cheatAddGold(1e13);
     s.cheatUnlockAll();
+    s.cheatRevealMap();
     // Quelques ressources coulent d'elles-mêmes : entrepôts tantôt servis, tantôt à court.
     const amorcer = (): void => {
       const j = noyau(s);
@@ -53,8 +54,30 @@ describe('aucune dérive', () => {
     };
     for (let k = 0; k < 3000; k++) {
       const id = hasard(s.state.buildings.count);
-      const t = hasard(100);
-      if (t < 7) noter('cases', s.buyTiles(ligne(), hasard(2) === 0));
+      const t = hasard(112);
+      if (t >= 100) {
+        const g = s.garrisons()[hasard(s.garrisons().length)];
+        const b = s.state.buildings;
+        const camps = s.camps();
+        if (t < 105) {
+          let id = hasard(b.count);
+          for (let n = 0; n < b.count && s.trainable(id).length === 0; n++) id = (id + 1) % b.count;
+          const u = s.trainable(id);
+          if (u.length) noter('formation', s.train(id, u[hasard(u.length)], 1 + hasard(30), g.id));
+        } else if (t < 107) {
+          const cibles = monde.sites.filter((x) => x.guardRadius > 0 && s.state.siteState[x.id] === 1);
+          noter('mission', s.sendMission((['attaque', 'pillage', 'espionnage'] as const)[hasard(3)], [g.id], { kind: 'site', siteId: cibles[hasard(cibles.length)].id }));
+        } else if (t < 109) {
+          const e = s.enceintes();
+          const c = camps[hasard(camps.length)];
+          noter('renfort', s.sendMission('renfort', [g.id], e.length && hasard(2) ? { kind: 'enceinte', enceinteId: e[hasard(e.length)].id } : { kind: 'camp', campId: c.id }));
+        } else if (t < 110) {
+          const m = s.missions();
+          if (m.length) noter('rappel', s.recallMission(m[hasard(m.length)].id));
+        } else {
+          for (const a of s.pendingAssaults()) noter('assaut', s.autoAssault(a.target));
+        }
+      } else if (t < 7) noter('cases', s.buyTiles(ligne(), hasard(2) === 0));
       else if (t < 28) noter('pose', s.build(hasard(4) === 0 ? type('entrepot') : hasard(DATA.buildings.length), possedee()));
       else if (t < 36) noter('niveau', s.upgrade(id));
       else if (t < 48) noter('démolition', s.demolish(id));
@@ -72,7 +95,7 @@ describe('aucune dérive', () => {
         const melange = Array.from({ length: 2 }, () => hasard(RES_COUNT) as Res);
         noter('entrepôt', s.setWarehouse(w[hasard(w.length)], hasard(8) === 0 ? [] : hasard(3) === 0 ? melange : recette));
       } else if (t < 96) noter('rempart', s.buildWall(ligne(), 1 + hasard(3)));
-      else if (t < 98) s.advance(hasard(300), 1);
+      else if (t < 98) s.advance(hasard(900), hasard(400));
       else if (t < 99) noter('mode', s.setBuildingMode(id, hasard(2)));
       else if (hasard(4) === 0) {
         s = createGame(monde, DATA, JSON.parse(JSON.stringify(s.serialize('a', 'b'))) as SaveData);
@@ -84,6 +107,8 @@ describe('aucune dérive', () => {
     expect(recomputeAll(s)).toEqual([]);
     console.log(reussies, { villages: s.connectedVillages(), recettes: s.discoveredRecipes().length, relies: noyau(s).batimentsRelies });
     expect(s.discoveredRecipes().length).toBeGreaterThan(15);
+    expect(reussies.formation).toBeGreaterThan(10);
+    expect(reussies.mission).toBeGreaterThan(3);
     for (const nom of ['cases', 'pose', 'niveau', 'démolition', 'route', 'route retirée', 'entrepôt', 'rempart']) expect(reussies[nom], nom).toBeGreaterThan(30);
   }, 60_000);
 });

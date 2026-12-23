@@ -18,6 +18,7 @@
  */
 import { Deposit, MAP_SIZE, SiteKind, Terrain, TileFlag } from '../contracts';
 import type { BuildingDef, FailReason, Result } from '../contracts';
+import { campLibre, garnir, oublierBatiment, verifierArmes } from './armee';
 import { rayonnerBatiment } from './autorite';
 import { combosAutour } from './combos';
 import { possedee } from './cases';
@@ -26,6 +27,7 @@ import { sommeEffets } from './effets';
 import { LIBRE, estCase, payer, peutPayer } from './etat';
 import type { Jeu } from './etat';
 import { accueillirPort, fermerPort } from './mer';
+import { partRaid } from './raids';
 import { estPort, marquerRoute, niveauRelie } from './reseau';
 import { campsBatis, campsMax } from './taille';
 
@@ -165,11 +167,11 @@ export function multLocalPrevu(jeu: Jeu, type: number, tile: number): number {
   return mult(jeu, d, tile, compterVoisins(jeu, d, tile)) * recettes;
 }
 
-/** Fixe multBase et localMult d'après les voisins comptés et les combinaisons reçues. */
+/** Fixe multBase et localMult d'après les voisins comptés, les combinaisons reçues et les raids. */
 export function fixerMult(jeu: Jeu, id: number): void {
   const b = jeu.etat.buildings;
   const d = defDe(jeu, id);
-  jeu.multBase[id] = mult(jeu, d, b.tile[id], jeu.voisins[id]);
+  jeu.multBase[id] = mult(jeu, d, b.tile[id], jeu.voisins[id]) * (1 - partRaid(jeu, b.tile[id]));
   let recettes = 1;
   for (const c of touchesDe(jeu, id)) recettes += c.prod[d.type];
   b.localMult[id] = jeu.multBase[id] * recettes;
@@ -243,6 +245,10 @@ export function poser(jeu: Jeu, type: number, tile: number, niveau = 1, mode = 0
   if (d.wall === 'porte') marquerRoute(jeu, tile, Math.max(1, jeu.etat.roadLevel[tile]));
   if (d.naval) jeu.sale.mer = jeu.sale.reseau = true;
   if (d.category === 'entrepot') jeu.idsEntrepots.add(id);
+  if (d.military === 'camp') {
+    garnir(jeu, id);
+    jeu.sale.enceintes = true;
+  }
   prevenirVoisins(jeu, type, tile, 1);
   rayonnerBatiment(jeu, d, niveau, tile, 1);
   jeu.batimentsModifies.add(id);
@@ -324,6 +330,7 @@ export function passerNiveau(jeu: Jeu, id: number, niveau: number): void {
   inscrire(jeu, id);
   if (d.wall) jeu.sale.enceintes = true;
   if (d.naval) jeu.sale.mer = true;
+  if (d.military === 'camp') garnir(jeu, id);
   if (d.category === 'entrepot') {
     jeu.centresSales.add(b.tile[id]);
     jeu.sale.entrepots = true;
@@ -333,7 +340,14 @@ export function passerNiveau(jeu: Jeu, id: number, niveau: number): void {
 
 export function demolir(jeu: Jeu, id: number): Result<{ refund: number }> {
   if (!existe(jeu, id) || defDe(jeu, id).id === 'chateau') return non('invalide');
-  return { ok: true, refund: rembourser(jeu, id) };
+  if (defDe(jeu, id).military === 'camp') {
+    const r = campLibre(jeu, id);
+    if (!r.ok) return r;
+  }
+  if (defDe(jeu, id).military) oublierBatiment(jeu, id);
+  const refund = rembourser(jeu, id);
+  verifierArmes(jeu);
+  return { ok: true, refund };
 }
 
 function rembourser(jeu: Jeu, id: number): number {

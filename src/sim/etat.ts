@@ -11,7 +11,7 @@
 import { MAP_SIZE, MAX_ADDED_SITES, RES_COUNT, SiteKind, TERRAIN_COUNT, TILE_COUNT, Terrain } from '../contracts';
 import type {
   BalanceConfig, BattleApi, BuildingStore, CheatState, Effect, EraMode, EraSpawner, GameData, GameState, GoldBreakdown,
-  Flow, Enceinte, Rank, RecipeDef, ShipId, SimEvents, WorldData,
+  Flow, Enceinte, HeroSlot, MissionKind, MissionTarget, Rank, RecipeDef, Report, ShipId, SimEvents, SiteIntel, Troops, WeaponTier, WorldData,
 } from '../contracts';
 
 /** Emplacement de bâtiment libre. */
@@ -46,6 +46,7 @@ export interface Combo {
   /** Effets de royaume qui agissent sur les multiplicateurs locaux et la capacité maritime. */
   voisinage: number;
   capacite: number;
+  entretien: number;
   e: number;
 }
 
@@ -116,11 +117,121 @@ export interface Croissance {
   vitesse: number;
 }
 
+// ── Armée ── (objets simples, sans Map ni tableau typé : enregistrés tels quels en JSON)
+
+export interface Garnison {
+  id: number;
+  campId: number;
+  nom: string;
+  /** Valides : au camp, ou partis avec la mission. */
+  troops: Troops;
+  /** Formés ou guéris pendant que la garnison était en mission. */
+  renforts: Troops;
+  blesses: Troops;
+  missionId: number;
+}
+
+export interface Formation {
+  id: number;
+  batimentId: number;
+  unite: number;
+  nombre: number;
+  faits: number;
+  garnisonId: number;
+  paye: number;
+  /** Secondes de travail acquises sur le soldat en cours à la date `depuis`, puis `vitesse`. */
+  avance: number;
+  depuis: number;
+  vitesse: number;
+}
+
+export interface MissionInterne {
+  id: number;
+  genre: MissionKind;
+  garnisonId: number;
+  campId: number;
+  cible: MissionTarget;
+  etat: 'aller' | 'sur-place' | 'retour';
+  heros: boolean;
+  trajet: number[];
+  parMer: boolean;
+  /** Durée de l'aller entier ; dates de départ et d'arrivée du trajet en cours. */
+  duree: number;
+  debut: number;
+  fin: number;
+  butin: number;
+}
+
+/** Soldats postés sur un rempart, repérés par une case de son enceinte. */
+export interface Poste { garnisonId: number; tile: number; troops: Troops }
+
+export interface RaidActif {
+  id: number;
+  tile: number;
+  tier: number;
+  /** Date réelle de la réponse automatique. */
+  limite: number;
+  /** Défenseurs du BattleSetup rendu par `answerRaid('bataille')`, dans l'ordre ; null tant que l'on n'a pas répondu. */
+  engages: { garnisonId: number; poste: boolean }[] | null;
+}
+
+export interface Armee {
+  camps: { id: number; numero: number }[];
+  prochainCamp: number;
+  garnisons: Garnison[];
+  prochaineGarnison: number;
+  formations: Formation[];
+  prochaineFormation: number;
+  soins: { avance: number; depuis: number; vitesse: number };
+  armes: WeaponTier;
+  postes: Poste[];
+  missions: MissionInterne[];
+  prochaineMission: number;
+  missionsReussies: Record<MissionKind, number>;
+  rapports: Report[];
+  prochainRapport: number;
+  batailles: number;
+  renseignements: Record<number, SiteIntel>;
+  /** Défenseurs tombés lors d'un assaut manqué ou d'un pillage : ils se reforment peu à peu. */
+  pertesLieux: Record<number, { troops: Troops; date: number }>;
+  pillages: Record<number, number>;
+  heros: {
+    niveau: number; xp: number; garnisonId: number;
+    /** Date de guérison ; 0 = valide. */
+    gueri: number;
+    objets: string[];
+    equipes: Partial<Record<HeroSlot, string>>;
+  };
+  raids: {
+    /** Date réelle du prochain raid possible. */
+    prochain: number;
+    numero: number;
+    actif: RaidActif | null;
+    malus: { tile: number; fin: number; part: number }[];
+  };
+  /** Ères terminées ; date de la prochaine en mode auto (-1 : aucune). */
+  eres: { finies: number[]; prochaine: number };
+}
+
+export function nouvelleArmee(): Armee {
+  return {
+    camps: [], prochainCamp: 1, garnisons: [], prochaineGarnison: 1, formations: [], prochaineFormation: 1,
+    soins: { avance: 0, depuis: 0, vitesse: 0 }, armes: 1, postes: [], missions: [], prochaineMission: 1,
+    missionsReussies: { attaque: 0, pillage: 0, espionnage: 0, renfort: 0 },
+    rapports: [], prochainRapport: 1, batailles: 0, renseignements: {}, pertesLieux: {}, pillages: {},
+    heros: { niveau: 1, xp: 0, garnisonId: -1, gueri: 0, objets: [], equipes: {} },
+    raids: { prochain: -1, numero: 0, actif: null, malus: [] },
+    eres: { finies: [], prochaine: -1 },
+  };
+}
+
 /** Multiplicateurs tirés des effets, recalculés seulement quand les effets changent. */
 export interface Multiplicateurs {
   /** Par type de bâtiment, SANS les recettes de royaume (debits.ts les ajoute selon leur efficacité). */
   prod: Float64Array;
   conso: Float64Array;
+  /** Effet 'armyUpkeep', sans les recettes de royaume. */
+  entretienBase: number;
   voisinageBase: number;
   capaciteBase: number;
   /** Rayon des entrepôts, en cases. */
@@ -231,12 +342,19 @@ export interface Jeu {
   enceintes: Enceinte[];
   readonly enceinteDe: Map<number, number>;
 
+  // ── Armée ──
+  armee: Armee;
+  /** Trajets terrestres déjà calculés (la terre ne bouge pas). */
+  readonly trajets: Map<number, { distance: number; cases: number[] }>;
+
   // ── Débits ──
   readonly produit: Float64Array;
   readonly utilise: Float64Array;
   readonly ratio: Float64Array;
   /** Réservations hors bâtiments : armée, cases d'entrepôt (phases suivantes). */
   readonly reservations: Float64Array;
+  /** Entretien de l'armée, avant l'effet 'armyUpkeep'. */
+  readonly entretien: Float64Array;
   or: GoldBreakdown;
 
   // ── Progression ──
@@ -253,7 +371,7 @@ export interface Jeu {
   // ── Drapeaux ──
   readonly sale: {
     effets: boolean; debits: boolean; or: boolean; taille: boolean;
-    reseau: boolean; entrepots: boolean; impots: boolean; mer: boolean; enceintes: boolean;
+    reseau: boolean; entrepots: boolean; impots: boolean; mer: boolean; enceintes: boolean; armee: boolean;
   };
   /** Efficacités des recettes de royaume au dernier calcul des effets. */
   signatureRoyaux: string;
@@ -391,10 +509,13 @@ export function nouveauJeu(monde: WorldData, data: GameData, deps: Jeu['deps']):
     nbIles: masses.size - 1,
     enceintes: [],
     enceinteDe: new Map(),
+    armee: nouvelleArmee(),
+    trajets: new Map(),
     produit: new Float64Array(RES_COUNT),
     utilise: new Float64Array(RES_COUNT),
     ratio: new Float64Array(RES_COUNT).fill(1),
     reservations: new Float64Array(RES_COUNT),
+    entretien: new Float64Array(RES_COUNT),
     or: nouvelOr(),
     recherches: new Set(),
     objectifsFaits: new Set(),
@@ -404,11 +525,11 @@ export function nouveauJeu(monde: WorldData, data: GameData, deps: Jeu['deps']):
     deblocages: new Set(),
     mult: {
       prod: new Float64Array(nbTypes).fill(1), conso: new Float64Array(nbTypes).fill(1),
-      voisinageBase: 1, capaciteBase: 1, rayonEntrepot: data.balance.warehouseRadius, croissance: 1, coutRoutes: 1,
+      entretienBase: 1, voisinageBase: 1, capaciteBase: 1, rayonEntrepot: data.balance.warehouseRadius, croissance: 1, coutRoutes: 1,
       coutCases: 1, coutBatiments: 1, coutAmeliorations: 1, coutRecherches: 1,
       voisinage: 1, rayonAutorite: 0, puissanceAutorite: 1, brouillard: data.balance.fogRadius,
     },
-    sale: { effets: true, debits: true, or: true, taille: true, reseau: true, entrepots: true, impots: true, mer: true, enceintes: true },
+    sale: { effets: true, debits: true, or: true, taille: true, reseau: true, entrepots: true, impots: true, mer: true, enceintes: true, armee: true },
     signatureRoyaux: '',
     fil: [],
     enDistribution: false,

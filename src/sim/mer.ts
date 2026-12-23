@@ -187,6 +187,42 @@ export function majExploration(jeu: Jeu, muet = false): void {
   for (const tile of jeu.portees.keys()) if (!vus.has(tile)) jeu.portees.delete(tile);
 }
 
+/** Plus court trajet sur l'eau depuis une case de terre jusqu'à une rive qui convient (au plus `max` cases d'eau). */
+export function voguerVers(jeu: Jeu, de: TileIndex, max: number, convient: (rive: number) => boolean): { trajet: number[]; rive: number } | null {
+  const { waterBody } = jeu.monde;
+  const { marque, avantTampon: avant } = jeu;
+  const VU = ++jeu.generation;
+  let file = eauxAutour(jeu, de);
+  for (const i of file) {
+    marque[i] = VU;
+    avant[i] = -1;
+  }
+  for (let d = 1; d <= max && file.length > 0; d++) {
+    const suite: number[] = [];
+    for (const i of file) {
+      const x = i % MAP_SIZE;
+      for (const [dx, dy] of VOISINES) {
+        const xx = x + dx;
+        const j = i + dy * MAP_SIZE + dx;
+        if (xx < 0 || xx >= MAP_SIZE || j < 0 || j >= waterBody.length) continue;
+        // Un lac est de l'eau et de la terre à la fois : on n'y débarque pas.
+        if (waterBody[j] === 0) {
+          if (!convient(j)) continue;
+          const l: number[] = [];
+          for (let k = i; k >= 0; k = avant[k]) l.push(k);
+          return { trajet: l.reverse(), rive: j };
+        }
+        if (marque[j] === VU) continue;
+        marque[j] = VU;
+        avant[j] = i;
+        suite.push(j);
+      }
+    }
+    file = suite;
+  }
+  return null;
+}
+
 export function routesDuPort(jeu: Jeu, port: number): number {
   let n = 0;
   for (const r of jeu.routesMer.values()) if (r.depuis === port) n++;

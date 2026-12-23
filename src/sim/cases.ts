@@ -16,6 +16,7 @@ import { aLibre, libre } from './debits';
 import { estCase, gagner, payer, peutPayer } from './etat';
 import type { Jeu } from './etat';
 import { annoncer, salirCases } from './evenements';
+import { ravagee } from './raids';
 import { rallier } from './villages';
 
 export function possedee(jeu: Jeu, i: number): boolean {
@@ -263,6 +264,7 @@ export function prendreCases(jeu: Jeu, cases: ArrayLike<number>): void {
   for (let k = 0; k < cases.length; k++) {
     const i = cases[k];
     f[i] |= TileFlag.Owned;
+    if (jeu.armee.raids.malus.length > 0 && ravagee(jeu, i)) f[i] |= TileFlag.Raided;
     etat.ownedCount++;
     jeu.casesParTerrain[monde.terrain[i]]++;
     jeu.casesParMasse[monde.landmass[i]]++;

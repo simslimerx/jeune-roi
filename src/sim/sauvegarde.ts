@@ -10,13 +10,17 @@
  * version dans les tests. Un champ ajouté peut rester facultatif (lu avec `??`).
  */
 import { MAP_SIZE, MAX_ADDED_SITES, RES_COUNT, SiteKind, SiteState, TILE_COUNT, TileFlag, WORLD_CONFIG_LIMITS } from '../contracts';
-import type { EraMode, Rank, SaveData, SaveMeta, ShipId, WorldConfig } from '../contracts';
+import type { EraMode, Rank, SaveData, SaveMeta, ShipId, Site, WorldConfig } from '../contracts';
+import { rayonnerLieu } from './autorite';
 import { existe, poser } from './batiments';
 import { Ecrivain, Lecteur, coderBits, coderValeurs, lireBits, lireValeurs } from './codage';
 import { desinscrire, inscrire } from './debits';
 import { preparerEffets, recalculerEffets } from './effets';
-import { LIBRE } from './etat';
-import type { Jeu, Stats } from './etat';
+import { inscrireLieu } from './eres';
+import { LIBRE, nouvelleArmee } from './etat';
+import type { Armee, Jeu, Stats } from './etat';
+import { zone } from './lieux';
+import { ravagee } from './raids';
 
 export const SAVE_VERSION = 1;
 
@@ -48,6 +52,10 @@ interface CorpsV1 {
   couronne: boolean;
   souverain: boolean;
   modeEres: EraMode;
+  ere: number;
+  /** Lieux ajoutés par les Ères. */
+  lieuxAjoutes: Site[];
+  armee: Armee;
 }
 
 export function enregistrer(jeu: Jeu, slot: string, name: string): SaveData {
@@ -91,6 +99,9 @@ export function enregistrer(jeu: Jeu, slot: string, name: string): SaveData {
     couronne: etat.crowned,
     souverain: etat.worldVictory,
     modeEres: etat.eraMode,
+    ere: etat.era,
+    lieuxAjoutes: monde.sites.filter((s) => s.era),
+    armee: jeu.armee,
   };
   const meta: SaveMeta = {
     slot, name,
@@ -103,7 +114,8 @@ export function enregistrer(jeu: Jeu, slot: string, name: string): SaveData {
     cheated: etat.cheat.enabled,
     version: SAVE_VERSION,
   };
-  return { version: SAVE_VERSION, meta, body: corps };
+  // Copie : la partie continue sans toucher à la sauvegarde.
+  return { version: SAVE_VERSION, meta, body: JSON.parse(JSON.stringify(corps)) as CorpsV1 };
 }
 
 const PAS = [-MAP_SIZE - 1, -MAP_SIZE, -MAP_SIZE + 1, -1, 1, MAP_SIZE - 1, MAP_SIZE, MAP_SIZE + 1];
@@ -138,6 +150,18 @@ export function restaurer(jeu: Jeu, brute: SaveData): void {
   etat.cheat.autoWin = c.triche.victoire;
   etat.cheat.raidsOff = c.triche.raids;
   Object.assign(jeu.stats, c.stats);
+  if (c.armee) {
+    jeu.armee = { ...nouvelleArmee(), ...(JSON.parse(JSON.stringify(c.armee)) as Armee) };
+    // Une bataille de raid interrompue par la fermeture du jeu se rejoue : on rend le temps de répondre.
+    const r = jeu.armee.raids.actif;
+    if (r?.engages) Object.assign(r, { engages: null, limite: etat.realTime + 120 });
+  }
+  etat.era = c.ere ?? 0;
+  for (const s of c.lieuxAjoutes ?? []) {
+    inscrireLieu(monde, { ...s });
+    jeu.lieuxParGenre[s.kind]++;
+    if (s.kind === SiteKind.Capitale) etat.activeCapitals++;
+  }
   // Une recherche disparue des données est ignorée, la partie reste valable.
   const connues = new Set(data.research.map((r) => r.id));
   for (const id of c.recherches) if (connues.has(id)) jeu.recherches.add(id);
@@ -150,6 +174,12 @@ export function restaurer(jeu: Jeu, brute: SaveData): void {
     const s = monde.sites[i];
     if (!s || v < SiteState.Acquis) return;
     jeu.lieuxAcquis[s.kind]++;
+    if (s.guardRadius > 0) {
+      rayonnerLieu(jeu, s);
+      zone(s, (k) => {
+        if (monde.guardOf[k] === i) monde.guardOf[k] = -1;
+      });
+    }
     if (s.kind === SiteKind.Village) {
       jeu.villages.push(i);
       jeu.croissances.set(i, { avance: 0, depuis: etat.gameTime, vitesse: 0 });
@@ -169,6 +199,7 @@ export function restaurer(jeu: Jeu, brute: SaveData): void {
   lireBits(c.vues, TILE_COUNT, (i) => (etat.tileFlags[i] |= TileFlag.Revealed));
   lireBits(c.cases, TILE_COUNT, (i) => {
     etat.tileFlags[i] |= TileFlag.Owned;
+    if (jeu.armee.raids.malus.length > 0 && ravagee(jeu, i)) etat.tileFlags[i] |= TileFlag.Raided;
     etat.ownedCount++;
     jeu.casesParTerrain[monde.terrain[i]]++;
     jeu.casesParMasse[monde.landmass[i]]++;

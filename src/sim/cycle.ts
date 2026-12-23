@@ -3,12 +3,14 @@
  * rang, valide les objectifs, puis distribue les événements. Chaque méthode
  * publique qui modifie l'état passe par `finir`, jamais par les modules eux-mêmes.
  */
+import { majEntretien, majRythmes } from './armee';
 import { refaireAutorite } from './autorite';
 import { refaireMultLocaux } from './batiments';
 import { redevoiler } from './cases';
 import { calculerDebits, calculerOr } from './debits';
 import { preparerEffets, recalculerEffets } from './effets';
 import { decouvrir, majEntrepots } from './entrepots';
+import { majEres } from './eres';
 import { LIBRE } from './etat';
 import type { Jeu } from './etat';
 import { annoncer, distribuer } from './evenements';
@@ -37,6 +39,7 @@ export function mettreAJour(jeu: Jeu): void {
   if (sale.entrepots) majEntrepots(jeu);
   if (sale.reseau) majReseau(jeu);
   if (sale.enceintes) majEnceintes(jeu);
+  if (sale.armee) majEntretien(jeu);
   if (sale.debits) {
     const { voisinage } = mult;
     calculerDebits(jeu, () => refaireMultLocaux(jeu));
@@ -67,12 +70,14 @@ export function finir(jeu: Jeu): void {
   const produit = jeu.produit.slice();
   const utilise = jeu.utilise.slice();
   let effets = false;
+  majEres(jeu);
   do {
     effets ||= sale.effets;
     mettreAJour(jeu);
   } while (promouvoir(jeu));
   if (jeu.portees.size > 0 || jeu.data.buildings.some((d) => d.naval === 'port' && jeu.nbParType[d.type] > 0)) majExploration(jeu);
   majCroissance(jeu);
+  majRythmes(jeu);
   decouvrir(jeu);
   validerObjectifs(jeu);
 

@@ -19,7 +19,7 @@
  */
 import { MAP_SIZE, RES_COUNT, SiteKind, SiteState, TileFlag } from '../contracts';
 import type { BuildingDef, Flow, FlowLine } from '../contracts';
-import { pointsAutorite } from './autorite';
+import { autoriteLieu, pointsAutorite } from './autorite';
 import { codeRessources } from './combos';
 import { PLANCHER, sommeEffets } from './effets';
 import { nouvelOr } from './etat';
@@ -188,7 +188,8 @@ function resoudre(jeu: Jeu): void {
   ratio.fill(1);
   for (const c of combosActifs) c.e = 1;
   for (let tour = 0; tour < 2000; tour++) {
-    utilise.set(jeu.reservations);
+    const armee = Math.max(PLANCHER, jeu.royaux.reduce((v, c) => v + c.entretien * c.e, mult.entretienBase));
+    for (let r = 0; r < RES_COUNT; r++) utilise[r] = jeu.reservations[r] + jeu.entretien[r] * armee;
     produit.fill(0);
     for (const g of groupesTries) {
       let n = g.conso;
@@ -254,7 +255,7 @@ export function aLibre(jeu: Jeu, f: Flow): boolean {
 }
 
 /** Valeur d'un bonus de débit libre, luxe compris. */
-function bonusLibre(jeu: Jeu, apply: 'or' | 'autorite' | 'routes' | 'villes' | 'garnison', luxe?: boolean): number {
+export function bonusLibre(jeu: Jeu, apply: 'or' | 'autorite' | 'routes' | 'villes' | 'garnison', luxe?: boolean): number {
   let v = 0;
   for (const b of jeu.bal.flowBonuses) {
     if (b.apply !== apply) continue;
@@ -330,6 +331,8 @@ export function calculerOr(jeu: Jeu): void {
     villages += bal.villageGold[n - 1] * (n >= 4 ? 1 + villes : 1) * k;
   }
   o.villages = villages * facteurVillages(jeu);
+  // Une capitale soumise est une cité vassale : l'or d'un village au plus haut niveau, sans route.
+  o.villages += jeu.lieuxAcquis[SiteKind.Capitale] * bal.villageGold[bal.villageGold.length - 1] * (1 + villes) * mv;
 
   let marches = 0;
   let maritime = 0;
@@ -364,6 +367,7 @@ export function calculerOr(jeu: Jeu): void {
     }
   }
   for (const e of jeu.enceintes) points += e.authorityBonus;
+  for (const g of [SiteKind.Camp, SiteKind.Fort, SiteKind.Capitale]) points += jeu.lieuxAcquis[g] * autoriteLieu(jeu, g);
   jeu.etat.authorityScore = (points + bonusLibre(jeu, 'autorite')) * jeu.mult.puissanceAutorite;
   jeu.sale.or = false;
 }

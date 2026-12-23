@@ -10,10 +10,12 @@
  */
 import { SiteKind } from '../contracts';
 import type { FailReason, ObjectiveDef, ObjectiveStatus, Rank, RankDef, ResearchDef, Result } from '../contracts';
+import { totalVivants } from './armee';
 import { gagner, payer, peutPayer } from './etat';
 import type { Jeu } from './etat';
 import { annoncer } from './evenements';
 import { campsBatis } from './taille';
+import { compte } from './troupes';
 
 const non = (reason: FailReason): { ok: false; reason: FailReason } => ({ ok: false, reason });
 
@@ -92,23 +94,13 @@ export function rangSuivant(jeu: Jeu): { def: RankDef; authority: number; popula
 
 type But = ObjectiveDef['goal'];
 
-/**
- * Buts dont la mécanique n'existe pas encore dans ce moteur (armée) :
- * on les saute pour ne pas bloquer une des 3 places. Chaque phase retire les siens.
- */
-const EN_ATTENTE: ReadonlySet<But['kind']> = new Set<But['kind']>([
-  'soldiers', 'missions', 'weaponTier', 'heroLevel',
-]);
-const SITES_EN_ATTENTE: ReadonlySet<string> = new Set(['camp', 'fort', 'capitale']);
-
 const GENRES = {
   camp: SiteKind.Camp, fort: SiteKind.Fort, capitale: SiteKind.Capitale,
   legende: SiteKind.Legende, tresor: SiteKind.Tresor, cratere: SiteKind.Cratere,
 } as const;
 
-/** Cible bornée à ce que la carte permet ; 0 = impossible (ou pas encore) dans cette partie. */
+/** Cible bornée à ce que la carte permet ; 0 = impossible dans cette partie. */
 function cibleDe(jeu: Jeu, b: But): number {
-  if (EN_ATTENTE.has(b.kind)) return 0;
   switch (b.kind) {
     case 'tiles':
       return Math.min(b.count, jeu.etat.conquerableCount);
@@ -125,13 +117,19 @@ function cibleDe(jeu: Jeu, b: But): number {
     case 'villages':
       return Math.min(b.count, jeu.lieuxParGenre[SiteKind.Village]);
     case 'sites':
-      return SITES_EN_ATTENTE.has(b.site) ? 0 : Math.min(b.count, jeu.lieuxParGenre[GENRES[b.site]]);
+      return Math.min(b.count, jeu.lieuxParGenre[GENRES[b.site]]);
     case 'islands':
       return Math.min(b.count, jeu.nbIles);
     case 'recipes':
       return Math.min(b.count, jeu.data.recipes.length);
     case 'enceinte':
       return b.closed;
+    case 'weaponTier':
+      return b.tier;
+    case 'heroLevel':
+      return b.level;
+    case 'soldiers':
+    case 'missions':
     case 'camps':
     case 'population':
     case 'upgrade':
@@ -169,6 +167,14 @@ function avancement(jeu: Jeu, b: But): number {
       return e.population;
     case 'upgrade':
       return jeu.stats.ameliorations;
+    case 'soldiers':
+      return compte(totalVivants(jeu));
+    case 'missions':
+      return jeu.armee.missionsReussies[b.mission];
+    case 'weaponTier':
+      return jeu.armee.armes;
+    case 'heroLevel':
+      return jeu.armee.heros.niveau;
     case 'roads':
       return jeu.casesRoute.size;
     case 'linked':

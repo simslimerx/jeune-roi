@@ -5,6 +5,7 @@
  */
 import { SiteKind, SiteState, TILE_COUNT, TileFlag } from '../contracts';
 import type { BuildingStore } from '../contracts';
+import { garnisonsDe, majEntretien, tableCamp } from './armee';
 import { refaireAutorite } from './autorite';
 import { compterVoisins, fixerMult, refaireMultLocaux } from './batiments';
 import { combosAutour, memesCombos } from './combos';
@@ -42,6 +43,8 @@ export function recalculerTout(jeu: Jeu): string[] {
   for (const r of jeu.recherches) t.recherches.add(r);
   t.etat.siteState.set(etat.siteState);
   t.etat.villageLevel.set(etat.villageLevel);
+  // L'armée est une donnée première ; seuls son entretien et ses camps se vérifient.
+  t.armee = structuredClone(jeu.armee);
   for (const s of monde.sites) {
     if (etat.siteState[s.id] < SiteState.Acquis) continue;
     t.lieuxAcquis[s.kind]++;
@@ -88,9 +91,26 @@ export function recalculerTout(jeu: Jeu): string[] {
     fixerMult(t, id);
     inscrire(t, id);
   }
+  const camps = t.armee.camps.map((c) => c.id).sort((x, y) => x - y).join();
+  const batis: number[] = [];
+  for (let id = 0; id < b.count; id++) {
+    if (b.type[id] === LIBRE || jeu.data.buildings[b.type[id]].military !== 'camp') continue;
+    batis.push(id);
+    egal(`garnisons du camp ${id}`, garnisonsDe(t, id).length, tableCamp(t, id).garrisons);
+  }
+  if (camps !== batis.join()) ecarts.push(`camps ${camps} au lieu de ${batis.join()}`);
+  for (const g of jeu.armee.garnisons) {
+    if (g.missionId >= 0 !== jeu.armee.missions.some((m) => m.id === g.missionId && m.garnisonId === g.id)) ecarts.push(`mission de la garnison ${g.id}`);
+    if ([...g.troops, ...g.blesses, ...g.renforts].some((n) => !Number.isInteger(n) || n < 0)) ecarts.push(`effectifs de la garnison ${g.id}`);
+  }
+  for (const s of monde.sites) {
+    const libre = etat.siteState[s.id] >= SiteState.Acquis;
+    if (s.guardRadius > 0 && (monde.guardOf[s.y * monde.size + s.x] === s.id) === libre) ecarts.push(`zone du lieu ${s.id}`);
+  }
   majMer(t);
   majReseau(t);
   majEnceintes(t);
+  majEntretien(t);
   calculerDebits(t, () => refaireMultLocaux(t));
   recalculerEffets(t);
   refaireAutorite(t);
@@ -105,7 +125,9 @@ export function recalculerTout(jeu: Jeu): string[] {
   for (const nom of ['voisins', 'multBase', 'poids', 'casesParTerrain', 'casesParMasse', 'nbParType', 'nbParNiveau', 'lieuxAcquis', 'autoriteSomme', 'routesReliees'] as const) {
     tableau(nom, jeu[nom], t[nom]);
   }
-  for (const nom of ['tileFlags', 'authority', 'siteState'] as const) tableau(nom, etat[nom], t.etat[nom]);
+  for (const nom of ['tileFlags', 'authority'] as const) tableau(nom, etat[nom], t.etat[nom]);
+  const nl = monde.sites.length;
+  tableau('siteState', etat.siteState.subarray(0, nl), t.etat.siteState.subarray(0, nl));
   tableau('localMult', b.localMult, copie.localMult);
   tableau('linked', b.linked, copie.linked);
   tableau('villages', jeu.villages, t.villages);
@@ -127,11 +149,13 @@ export function recalculerTout(jeu: Jeu): string[] {
     const resume = (x: typeof g | undefined): string => JSON.stringify(x?.touches.map((y) => [y.combo.cle, y.nombre, y.poids, y.conso]));
     if (resume(h) !== resume(g)) ecarts.push(`groupe ${g.cle} : touches ${resume(h)} au lieu de ${resume(g)}`);
   }
+  if (JSON.stringify(jeu.armee.postes) !== JSON.stringify(t.armee.postes)) ecarts.push('soldats postés');
   if (JSON.stringify(jeu.enceintes) !== JSON.stringify(t.enceintes)) ecarts.push('enceintes');
   if (JSON.stringify([...jeu.iles]) !== JSON.stringify([...t.iles])) ecarts.push('îles');
 
   egal('Population', etat.population, pop.total);
   tableau('produit', jeu.produit, t.produit, 1e-12);
+  tableau('entretien', jeu.entretien, t.entretien, 1e-12);
   tableau('utilisé', jeu.utilise, t.utilise, 1e-12);
   tableau('ratio', jeu.ratio, t.ratio, 1e-12);
   egal('or par minute', jeu.or.total, t.or.total, 1e-12);

@@ -4,6 +4,7 @@
  * baisse, rien n'est retiré : seuls les ajouts sont refusés au-dessus du maximum.
  */
 import type { KingdomSize } from '../contracts';
+import { soldatsComptes, soldatsMax } from './armee';
 import { sommeEffets } from './effets';
 import type { Jeu } from './etat';
 
@@ -40,19 +41,17 @@ export function campsBatis(jeu: Jeu): number {
 
 export function campsMax(jeu: Jeu): number {
   const p = jeu.bal.population;
-  return p.campsBase + Math.floor(Math.sqrt(jeu.etat.population) / p.campsSqrtDiv) + sommeEffets(jeu, 'campCount');
+  return p.campsBase + Math.floor(Math.sqrt(jeu.etat.population) / p.campsSqrtDiv) + Math.floor(sommeEffets(jeu, 'campCount') + 1e-9);
 }
 
 export function tailleRoyaume(jeu: Jeu): KingdomSize {
-  const p = jeu.bal.population;
   const pop = calculerPopulation(jeu);
   return {
     population: pop.total,
     varietyBonus: pop.variete,
     buildingTypes: pop.types,
     tiles: { used: jeu.etat.ownedCount, max: jeu.etat.tileCap },
-    // Les soldats arrivent avec l'armée.
-    soldiers: { used: 0, max: Math.floor(p.soldiersBase + p.soldiersPerPop * pop.total) },
+    soldiers: { used: soldatsComptes(jeu), max: soldatsMax(jeu) },
     camps: { used: campsBatis(jeu), max: campsMax(jeu) },
   };
 }

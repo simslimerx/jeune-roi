@@ -12,7 +12,13 @@
  *   combos.ts        recettes et non-cumul                entrepots.ts  assignation, découverte
  *   remparts.ts      pose en ligne, enceintes
  *   cycle.ts         fin d'opération                      verification.ts  recalcul complet (tests)
- *   Bouchons des phases suivantes : armee, lieux, eres.
+ *   armee.ts         camps, garnisons, formation, soins    missions.ts   trajets (trajets.ts), assauts, renforts
+ *   combats.ts       défense des lieux, rapports           combatSimple.ts  résolveur de secours
+ *   lieux.ts         soumission                            raids.ts, heros.ts, eres.ts
+ *   hasard.ts        tirages sans état                     troupes.ts    calculs d'effectifs
+ *
+ * createGame modifie `world` en cours de partie (zones libérées, lieux des Ères) et
+ * le remet à neuf au départ : un même objet peut resservir, mais pas à deux parties à la fois.
  */
 import { MAP_SIZE, Terrain } from '../contracts';
 import type { GameSim, SimApi } from '../contracts';
@@ -25,13 +31,16 @@ import { finir, mettreAJour } from './cycle';
 import { groupeDe, lignes, penuries } from './debits';
 import { sommeEffets } from './effets';
 import { methodesEntrepots } from './entrepots';
-import { methodesEres } from './eres';
+import { methodesEres, remettreANeuf } from './eres';
 import { estCase, nouveauJeu } from './etat';
 import type { Jeu } from './etat';
 import { ecouter } from './evenements';
+import { methodesHeros } from './heros';
 import { methodesLieux } from './lieux';
 import { majExploration, methodesMer } from './mer';
+import { methodesMissions } from './missions';
 import { coutRecherche, objectifs, peutRechercher, rangSuivant, rechercher } from './progression';
+import { methodesRaids } from './raids';
 import { methodesRemparts } from './remparts';
 import { methodesRoutes } from './routes';
 import { SAVE_VERSION, configOfSave, enregistrer, migrateSave, restaurer } from './sauvegarde';
@@ -63,6 +72,7 @@ function installerDepart(jeu: Jeu): void {
 }
 
 export const createGame: SimApi['createGame'] = (world, data, save, deps = {}) => {
+  remettreANeuf(world);
   const jeu = nouveauJeu(world, data, deps);
   if (save) restaurer(jeu, save);
   else installerDepart(jeu);
@@ -131,9 +141,12 @@ export const createGame: SimApi['createGame'] = (world, data, save, deps = {}) =
     ...methodesRoutes(jeu, tenter),
     ...methodesMer(jeu, tenter),
     ...methodesEntrepots(jeu, tenter),
-    ...methodesLieux(jeu),
-    ...methodesEres(jeu),
-    ...methodesArmee(jeu),
+    ...methodesLieux(jeu, tenter),
+    ...methodesEres(jeu, tenter, agir),
+    ...methodesArmee(jeu, tenter),
+    ...methodesHeros(jeu, tenter),
+    ...methodesMissions(jeu, tenter, agir),
+    ...methodesRaids(jeu, tenter),
 
     enableCheats: () => agir(() => triche.activer(jeu)),
     cheatAddGold: (amount) => agir(() => triche.ajouterOr(jeu, amount)),

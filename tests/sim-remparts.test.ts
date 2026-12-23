@@ -107,7 +107,7 @@ describe('enceintes', () => {
     expect(s.state.authorityScore).toBe(score);
     s.buildWall(l, 1);
     const [e] = s.enceintes();
-    expect(e).toMatchObject({ id: Math.min(...l), closed: true, enclosesCastle: true, enclosedTiles: 49, segments: 32, level: 1, linkedCamp: -1 });
+    expect(e).toMatchObject({ id: Math.min(...l), closed: true, enclosesCastle: true, enclosedTiles: 49, segments: 32, level: 1, linkedCamp: s.state.buildingAt[i(0, 0)] });
     expect(e.slots).toBe(Math.floor(32 * DATA.buildings[type('rempart')].garrisonSlots * (1 + s.effectSum('wallSlots'))));
     expect(e.authorityBonus).toBe(DATA.balance.wallAuthority.chateau[0]);
     expect(s.state.authorityScore).toBeCloseTo(score + e.authorityBonus * (1 + s.effectSum('authorityPower')));
