@@ -36,7 +36,7 @@ Branche de travail : `claude/wonderful-wozniak-kkotpj`, fusionnée dans `main` �
 ### Étape 4 : batailles (en cours)
 - [x] Simulation phase 3 (armée, missions, lieux, raids, héros, Ères), vrai moteur branché
 - [x] Écran de bataille (`src/battle`, démo `bataille.html`) ; corrections d'équilibre en cours (découpage en garnisons, murs des capitales)
-- [ ] Interface de l'armée (place d'armes, missions, rapports, héros, raids, couronnement, Ères) : agent en cours
+- [x] Interface de l'armée (place d'armes, formation, missions, batailles en jeu, rapports, héros, raids, couronnement, Ères, Souverain du monde)
 - [x] Son (`src/audio`, démo `son.html`) : livré, jamais écouté
 
 ### Étapes 5 et 6 : à faire (son, tutoriel complet, équilibrage par robot)
@@ -90,3 +90,4 @@ Branche de travail : `claude/wonderful-wozniak-kkotpj`, fusionnée dans `main` �
 - Armée, garnisons, formation, entretien, missions, espionnage, rapports, héros, raids, soumission, Ères, Souverain du monde. 225 tests. Robot : couronnement atteint sur 3 mondes (1, 8 et 20 capitales), avec batailles (résolveur simple) et sans aucune bataille.
 - À faire : brancher `src/battle` (deps.battle), reporter dans `BalanceConfig` les constantes restées dans le code (expérience du héros, délais et chances de raid, or et Autorité des lieux soumis, délai entre Ères), et rééquilibrer « se battre » contre « payer » (soldat trop bon marché en fin de partie).
 - **v0.2.0** (commit f73edc2) : PREMIÈRE VERSION JOUABLE. Le jeu à l'adresse principale ; pages `carte.html`, `catalogue.html`, `planche.html`, `bataille.html`, `son.html`. 297 tests. Vérifié en ligne en profil téléphone : écran titre, Jouer, partie lancée, les 5 autres pages, aucune erreur de console. Armée encore grisée dans l'interface.
+- **v0.3.0** (commit e0b5bb7) : armée complète dans l'interface, batailles en jeu, raids, couronnement, Ères ; corrections de bataille et de carte incluses. 311 tests. Vérifié en ligne (titre, partie lancée, 5 autres pages, aucune erreur). Parcours automatiques : base et guerre, téléphone et PC. Jamais joués par les tests : pillage, renfort, traversée par mer en mission, équipement du héros, Ère achevée, Souverain du monde. Équilibrage (étape 6) en cours par le robot.
