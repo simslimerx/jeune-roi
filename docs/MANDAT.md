@@ -190,7 +190,7 @@ Chaque étape se termine par une version jouable, vérifiée et publiée sur Git
 ## Le jeu est terminé quand
 
 - une partie va du premier clic au couronnement sans erreur, avec et sans bataille;
-- les 20 ressources, les recettes et les améliorations fonctionnent et servent à quelque chose;
+- les 31 ressources (voir Ajouts 3 à 5), les recettes, les améliorations, la navigation et les 6 niveaux d'armes fonctionnent et servent à quelque chose;
 - le robot termine la partie sur au moins 10 cartes aléatoires différentes;
 - les cibles de performance sont mesurées, avec les chiffres notés dans `docs/PROGRES.md`;
 - tu as regardé toi-même des captures de chaque écran, sur PC et sur téléphone;
@@ -201,3 +201,56 @@ Chaque étape se termine par une version jouable, vérifiée et publiée sur Git
 Avance d'une étape à l'autre sans demander la permission. Pour les détails que ce document ne règle pas, choisis ce qui sert le mieux le plaisir de jeu et note ta décision dans `docs/PROGRES.md`. Pose-moi une question seulement si un choix changerait vraiment le jeu et serait coûteux à défaire. À la fin de chaque étape, dis-moi en quelques lignes ce que je peux essayer, avec le lien et le numéro de version. Si quelque chose ne marche pas ou n'a pas été vérifié, dis-le clairement.
 
 Commence par l'étape 1.
+
+---
+
+# Ajouts du commanditaire (après le mandat initial)
+
+## Ajout 1 : géographie de la carte (à intégrer à l'étape 1)
+
+La carte doit comporter une vraie géographie variée et bien visible, avec des océans, des côtes, des îles, des lacs, des rivières qui coulent des montagnes jusqu'à la mer, des chaînes de montagnes, des collines, des forêts, des plaines, des prairies et des marais. Chaque terrain doit se reconnaître au premier coup d'œil, même sur téléphone et au zoom éloigné. Les capitales rivales et les ressources nécessaires doivent rester atteignables malgré l'eau et les montagnes.
+
+## Ajout 2 : la navigation
+
+Je veux des bâtiments maritimes (port, chantier naval, phare) et des bateaux visibles sur l'eau, pour transporter les ressources et l'armée.
+
+1. Un port se construit sur une case côtière, de lac ou de grande rivière.
+2. Une route maritime relie deux ports, ou un port à une côte découverte : elle permet d'acheter des cases de l'autre côté de l'eau et de coloniser les îles, toujours en payant case par case.
+3. Les bateaux marchands relient les îles et les côtes éloignées à l'économie du royaume et rapportent de l'or. Les ressources restent des débits par minute : chaque route a une capacité qu'on améliore avec de meilleurs bateaux.
+4. Les navires de transport amènent l'armée pour attaquer les forts, châteaux et capitales situés sur une côte ou une île. La bataille se joue ensuite à terre avec les règles déjà prévues, sans combat naval pour l'instant.
+5. Au moins 3 types de bateaux à débloquer : barque, navire marchand, navire de guerre pour le transport des troupes.
+6. Place des îles intéressantes sur la carte, avec des ressources, des trésors et au moins une capitale rivale.
+
+À prévoir dès maintenant dans les contrats et `docs/CONCEPTION.md`. Les ports et le commerce se construisent à l'étape 3, le transport de l'armée à l'étape 4.
+
+## Ajout 3 : 6 ressources de plus (26 au total, en plus de l'or)
+
+Elles suivent les mêmes règles : des débits par minute, jamais épuisés.
+
+1. **Diamants** : mine de diamants, gisements rares en montagne et sur certaines îles.
+2. **Bijoux** : diamants + argent, fabriqués par un joaillier; ressource de luxe qui rapporte beaucoup d'or et augmente l'Autorité.
+3. **Cuir** : élevage et tannerie, en prairie.
+4. **Argent** (le métal, à ne pas confondre avec la monnaie, qui reste l'or) : mine en montagne.
+5. **Acier** : fer + charbon, dans une aciérie.
+6. **Acier de Damas** : acier + argent, dans une forge royale.
+
+Les armes évoluent en 5 niveaux : niveau 1 fer (les armes de base déjà prévues), niveau 2 cuir (armures et poignées), niveau 3 acier, niveau 4 argent (équipement royal), niveau 5 acier de Damas (légendaire). Chaque niveau se débloque par la recherche, exige un débit du matériau, rend l'armée plus forte et change l'apparence des unités en bataille.
+
+Crée aussi des recettes d'entrepôt avec ces nouvelles ressources. Débloque-les dans la deuxième moitié de la partie, sauf le cuir, plus tôt.
+
+## Ajout 4 : le Fer céleste et les armes de niveau 6
+
+Ajout d'un niveau 6 pour les armes, après l'acier de Damas, avec une 27e ressource : le **Fer céleste**, un métal étrange tombé du ciel. C'est la ressource la plus rare du jeu. On le trouve seulement dans quelques cratères de météorite (5 à 8 sur toute la carte), loin du départ, sur des cases gardées ou des îles reculées, avec une lueur bleu-violet visible sur la carte et un court récit mystérieux à la découverte. Comme les autres, c'est un débit par minute, très faible mais jamais épuisé. Les armes de niveau 6 demandent du Fer céleste + de l'acier de Damas, forgés dans un bâtiment unique, la **Forge céleste**. Elles donnent un effet spécial en bataille en plus de la force, avec des unités légèrement lumineuses. Elles restent facultatives : on doit pouvoir finir le jeu sans elles. Le générateur de carte garantit qu'au moins 3 cratères sont atteignables.
+
+## Ajout 5 : 4 ressources de plus (31 au total, en plus de l'or)
+
+Toujours en débits par minute, jamais épuisés.
+
+1. **Chevaux** : écurie en prairie, consomme du blé. Nécessaires pour la cavalerie, et améliorent le rendement des routes terrestres.
+2. **Vin** : vignoble sur colline ensoleillée. Produit de luxe qui augmente l'or des villes et des cités.
+3. **Miel** : rucher en forêt ou en prairie. Donne un bonus aux fermes voisines et sert dans les recettes d'entrepôt.
+4. **Pierres précieuses** (rubis, saphirs, émeraudes, une seule ressource) : gisements en montagne et en colline, moins rares que les diamants. Le joaillier peut faire des Bijoux avec pierres précieuses + argent, ou avec diamants + argent pour un meilleur rendement.
+
+Le cuir est déjà prévu, ne pas le doubler. Créer des recettes d'entrepôt avec ces ressources, par exemple vin + miel + pain = **Banquet royal**, et chevaux + cuir + armes = **Chevalerie**. Étaler les déblocages sur les 7 rangs pour ne pas submerger le joueur, et regrouper les ressources par catégorie dans l'interface pour que 31 ressources restent lisibles sur téléphone.
+
+**Conséquences sur le mandat initial** : partout où il est écrit « 20 ressources », lire « 31 ressources » ; les armes ont 6 niveaux. Le critère de fin devient : « les 31 ressources, les recettes, les améliorations, la navigation et les niveaux d'armes fonctionnent et servent à quelque chose » (le niveau 6 reste facultatif pour finir). Le robot doit aussi coloniser au moins une île et soumettre la capitale insulaire.
