@@ -1246,6 +1246,7 @@ export interface CheatState {
 export interface SimEvents {
   /** Des cases ont changé (possession, brouillard, route, raid) dans ce rectangle inclusif. */
   tilesChanged: { x0: number; y0: number; x1: number; y1: number };
+  /** Inclut les bâtiments démolis (leur type vaut alors 255 dans BuildingStore). */
   buildingsChanged: { ids: number[] };
   flowsChanged: {};
   goldRateChanged: {};
@@ -1643,10 +1644,18 @@ export interface MapView {
   /** Convertit un point de la mini-carte en case. */
   minimapToTile(canvas: HTMLCanvasElement, clientX: number, clientY: number): { x: number; y: number };
   on<K extends keyof MapViewEvents>(ev: K, fn: (p: MapViewEvents[K]) => void): () => void;
-  /** Images par seconde mesurées (moyenne glissante) et nombre d'appels de dessin, pour les tests de performance. */
+  /**
+   * fps = cadence d'affichage du navigateur ; frameMs = médiane du coût JavaScript par image (pas la durée d'image).
+   * Notes : screenToTile et minimapToTile rendent des cases entières ; tileToScreen vise le coin haut-gauche de la case,
+   * en coordonnées client. Le clavier de la carte prend les flèches, Z Q S D, W A et + - : l'interface évite ces touches.
+   */
   stats(): { fps: number; drawCalls: number; frameMs: number };
   /** Active ou coupe les animations décoratives. */
   setAnimations(on: boolean): void;
+  /** Étiquettes des lieux visibles au zoom moyen : la fonction donne nom, pastille de niveau et couleur, ou null pour ne rien afficher. null coupe les étiquettes. */
+  setLabels(f: ((site: Site) => { nom: string; niveau?: number; couleur?: number } | null) | null): void;
+  /** Quadrillage discret des cases : 'auto' = seulement en mode 'paint' ou quand un calque ou un fantôme est affiché. */
+  setGrid(mode: 'auto' | boolean): void;
 }
 
 // ─────────────────────────── Images (src/art) ───────────────────────────
