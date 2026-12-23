@@ -1,11 +1,10 @@
 /**
  * Visionneuse de carte (étape 1). Paramètres d'URL :
  *   ?seed=123  graine      ?dev  monde factice      ?perf  test de charge automatique
- *   ?motifs    motifs de terrain d'essai, tant que ART n'a pas les siens
  */
 import { ART } from './art';
 import { SiteKind, WORLD_PRESETS, type GenProgress, type MapView, type WorldConfig, type WorldData } from './contracts';
-import { createMapView } from './map/view';
+import { createMapView, mesuresDe } from './map/view';
 import { creerPartieFactice, type PartieFactice } from './map/view/partieFactice';
 import { TEXTES } from './map/view/textes.fr';
 
@@ -52,7 +51,7 @@ async function generer(): Promise<WorldData> {
     return mondeFactice(config);
   }
   const { generateWorldAsync } = await import('./map/gen');
-  return generateWorldAsync(config, (p: GenProgress) => progression(p.ratio * 0.95, TEXTES.etapes[p.step] ?? TEXTES.generation));
+  return generateWorldAsync(config, (p: GenProgress) => progression(p.ratio * 0.8, TEXTES.etapes[p.step] ?? TEXTES.generation));
 }
 
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -88,11 +87,10 @@ async function demarrer(): Promise<void> {
   const t0 = performance.now();
   const monde = await generer();
   const generation = performance.now() - t0;
-  progression(0.97, TEXTES.images);
+  progression(0.8, TEXTES.images);
   await pause(0);
   const t1 = performance.now();
-  const art = params.has('motifs') ? (await import('./map/view/motifsFactices')).avecMotifs(ART) : ART;
-  const vue = await createMapView($('carte'), monde, art);
+  const vue = await createMapView($('carte'), monde, ART, (r) => progression(0.8 + r * 0.2, TEXTES.images));
   // Noms provisoires : l'interface fournira les vrais.
   vue.setLabels((s) => ({
     nom: TEXTES.lieux[s.kind],
@@ -158,7 +156,7 @@ async function demarrer(): Promise<void> {
   $('fermer').addEventListener('click', () => { $('resultat').hidden = true; });
 
   // Accès pour tests/map-view.perf.mjs.
-  const outils = { vue, monde, preparer, lancer, generation, creation, mesures: null as Mesure[] | null };
+  const outils = { mesuresDe, vue, monde, preparer, lancer, generation, creation, mesures: null as Mesure[] | null };
   (window as unknown as { visionneuse: typeof outils }).visionneuse = outils;
   if (params.has('perf')) outils.mesures = await lancer();
 }

@@ -15,16 +15,17 @@ import {
   MAP_SIZE, SiteKind, SiteState,
   type ArtApi, type Camera, type DragMode, type GameSim, type GameState, type MapView, type MapViewEvents, type Mission, type WorldData,
 } from '../../contracts';
-import { construireAtlas } from './atlas';
+import { AtlasImages, construireSols } from './atlas';
 import { CameraCarte } from './camera';
 import { DonneesCases, imageBruit, imageLointaine, type Rect } from './donnees';
 import { brancherGestes } from './gestes';
 import { RenduBateaux, RenduBatiments, RenduTroupes, remplirLieux } from './lieux';
 import { MiniCarte } from './minicarte';
-import { CalqueEtiquettes, type FournisseurEtiquettes } from './etiquettes';
+import { CalqueEtiquettes } from './etiquettes';
 import { SemisMotifs } from './motifs';
 import { GENRE, TERRAIN_FRAGMENT, TERRAIN_VERTEX, VOILE_FRAGMENT } from './shaders';
 import { CoucheSprites } from './sprites';
+import { Trafic } from './trafic';
 
 const N = MAP_SIZE;
 const DPR_MAX = 2;
@@ -34,17 +35,20 @@ const lisse = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** Ajouts proposés au contrat MapView (voir rapport de l'étape 1). */
-export interface MapViewEtendue extends MapView {
-  /** Fournit le nom et le niveau à afficher sous chaque lieu visible ; null pour masquer les étiquettes. */
-  setLabels(fournisseur: FournisseurEtiquettes | null): void;
-  /** Quadrillage d'achat : 'auto' (mode paint, calque ou fantôme actif), ou forcé. */
-  setGrid(mode: 'auto' | boolean): void;
-  /** Instances de motifs soumises à la dernière image (mesures). */
-  motifCount(): number;
-}
+/** Avancement de la préparation : 0..1. */
+export type SurProgres = (ratio: number) => void;
 
-export async function createMapView(container: HTMLElement, world: WorldData, art: ArtApi): Promise<MapViewEtendue> {
+/** Mesures propres au rendu, hors contrat (tests et visionneuse). */
+export interface MesuresVue { motifs: number; /** Délai d'affichage des bâtiments déjà posés après attach(). */ batiChargeMs: number }
+const mesures = new WeakMap<MapView, () => MesuresVue>();
+export const mesuresDe = (vue: MapView): MesuresVue => mesures.get(vue)!();
+
+/** Images chargées avant l'affichage : motifs, lieux, bateaux, gisements, décors animés. */
+const CLES_DECOR = /^[msndx]\./;
+/** Pixels par case dans les atlas d'images : 96 sur écran dense, 64 sinon. */
+const DEFINITION = 96;
+
+export async function createMapView(container: HTMLElement, world: WorldData, art: ArtApi, surProgres: SurProgres = () => {}): Promise<MapView> {
   const renderer = new WebGLRenderer();
   const lireDpr = () => Math.min(DPR_MAX, window.devicePixelRatio || 1);
   let dpr = lireDpr();
@@ -82,9 +86,27 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
   }
 
   // ── Textures ────────────────────────────────────────────────────────────
-  const atlas = await construireAtlas(art);
+  // Chaque étape rend la main au navigateur, pour que la barre de progression avance.
+  const souffler = () => new Promise<void>((r) => setTimeout(r, 0));
+  const definition = dpr > 1 ? DEFINITION : 64;
+  surProgres(0.05);
+  // Les deux atlas se dessinent en même temps : l'essentiel du travail est hors du fil principal.
+  const decor = new AtlasImages(art, definition);
+  let faits = 0;
+  const unDePlus = () => surProgres(0.05 + 0.3 * ++faits);
+  const [sols] = await Promise.all([
+    construireSols(art).then((c) => (unDePlus(), c)),
+    decor.ajouter(art.keys().filter((k) => CLES_DECOR.test(k))).then(unDePlus),
+  ]);
+  await souffler();
   const donnees = new DonneesCases(world);
+  surProgres(0.75);
+  await souffler();
   const lointain = imageLointaine(world, art);
+  surProgres(0.9);
+  await souffler();
+  /** Bâtiments et remparts : en points de couleur jusqu'à la fin du chargement. */
+  const bati = new AtlasImages(art, definition);
   const texture = (
     resource: Uint8Array<ArrayBuffer>, format: 'rgba8unorm' | 'r8unorm' | 'rg8unorm',
     taille: number, scaleMode: 'nearest' | 'linear', mipmaps = false, addressMode: 'clamp-to-edge' | 'repeat' = 'clamp-to-edge',
@@ -97,12 +119,11 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
   const sEtat = texture(donnees.etat, 'rgba8unorm', N, 'nearest');
   const sBrume = texture(donnees.brume, 'r8unorm', N, 'linear');
   const sCalques = texture(donnees.calques, 'r8unorm', N, 'nearest');
-  const sBruit = texture(imageBruit(), 'rg8unorm', 128, 'linear', true, 'repeat');
-  const image = (resource: HTMLCanvasElement) => new CanvasSource({
-    resource, scaleMode: 'linear', mipmapFilter: 'linear', autoGenerateMipmaps: true, addressMode: 'clamp-to-edge',
+  const bruit = imageBruit();
+  const sBruit = texture(bruit, 'rg8unorm', 128, 'linear', true, 'repeat');
+  const sSols = new CanvasSource({
+    resource: sols, scaleMode: 'linear', mipmapFilter: 'linear', autoGenerateMipmaps: true, addressMode: 'clamp-to-edge',
   });
-  const sAtlasTerrain = image(atlas.terrain);
-  const sAtlasSprites = image(atlas.sprites);
 
   // ── Scène ───────────────────────────────────────────────────────────────
   const uniforms = new UniformGroup({
@@ -129,11 +150,11 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
       glProgram: GlProgram.from({ vertex: TERRAIN_VERTEX, fragment: TERRAIN_FRAGMENT, name: 'carte-terrain' }),
       resources: {
         carte: uniforms, uLointain: sLointain, uFixe: sFixe, uEtat: sEtat, uBrume: sBrume,
-        uAtlas: sAtlasTerrain, uBruit: sBruit,
+        uSols: sSols, uBruit: sBruit,
       },
     }) as never,
   });
-  const motifs = new SemisMotifs(uniforms, atlas, sAtlasSprites, sFixe, sEtat);
+  const motifs = new SemisMotifs(uniforms, decor, sFixe, sEtat);
   const voile = new Mesh({
     geometry: geoTerrain as never,
     shader: new Shader({
@@ -141,17 +162,19 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
       resources: { carte: uniforms, uEtat: sEtat, uBrume: sBrume, uCalques: sCalques, uBruit: sBruit },
     }) as never,
   });
-  const cBatiments = new CoucheSprites(uniforms, sAtlasSprites, 1024);
-  const cSocles = new CoucheSprites(uniforms, sAtlasSprites, 64);
-  const cTroupes = new CoucheSprites(uniforms, sAtlasSprites, 32);
-  const cBateaux = new CoucheSprites(uniforms, sAtlasSprites, 64);
-  const cLieux = new CoucheSprites(uniforms, sAtlasSprites, 1024);
-  const cAide = new CoucheSprites(uniforms, sAtlasSprites, 4);
+  const cTrafic = new CoucheSprites(uniforms, decor, 32);
+  const cBatiments = new CoucheSprites(uniforms, bati, 1024);
+  const cBateaux = new CoucheSprites(uniforms, decor, 64);
+  const cLieux = new CoucheSprites(uniforms, decor, 1024);
+  const cTroupes = new CoucheSprites(uniforms, decor, 32);
+  const cAide = new CoucheSprites(uniforms, bati, 4);
+  const couches = [cTrafic, cBatiments, cBateaux, cLieux, cTroupes, cAide];
   const scene = new Container();
-  scene.addChild(terrain, ...motifs.meshes, voile, cSocles.mesh, cBatiments.mesh, cBateaux.mesh, cLieux.mesh, cTroupes.mesh, cAide.mesh);
-  const bateaux = new RenduBateaux(cBateaux, atlas);
+  scene.addChild(terrain, ...motifs.meshes, voile, ...couches.map((c) => c.mesh));
+  const bateaux = new RenduBateaux(cBateaux, decor);
   const etiquettes = new CalqueEtiquettes(container, world);
-  const troupes = new RenduTroupes(cTroupes, atlas, art);
+  const troupes = new RenduTroupes(cTroupes, decor, art);
+  const trafic = new Trafic(cTrafic, decor, donnees.etat, bruit);
   const mini = new MiniCarte(world, art, lointain);
 
   // ── État ────────────────────────────────────────────────────────────────
@@ -173,6 +196,7 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
   const rects: Rect[] = [];
   const batSales = new Set<number>();
   let batTous = false;
+  let gardesSales = false;
 
   const ecouteurs: { [K in keyof MapViewEvents]?: Set<(p: MapViewEvents[K]) => void> } = {};
   const emettre = <K extends keyof MapViewEvents>(ev: K, p: MapViewEvents[K]) => {
@@ -203,15 +227,18 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
   };
 
   const appliquerChangements = () => {
+    if (gardesSales && sim && state && batiments) {
+      batiments.poster(state, (sim as Partial<GameSim>).enceintes?.() ?? []);
+      gardesSales = false;
+      batTous = true;
+    }
     // Les bâtiments d'abord : une porte de rempart change les raccords de route autour d'elle.
     if (state && batiments && (batTous || batSales.size)) {
-      if (batTous) batiments.tout(state);
-      else {
-        for (const t of batiments.quelques(state, batSales)) {
-          const x = t % N, y = Math.floor(t / N);
-          salir({ x0: x, y0: y, x1: x, y1: y });
-        }
+      for (const t of batiments.casesDe(state, batSales)) {
+        const x = t % N, y = Math.floor(t / N);
+        salir({ x0: x, y0: y, x1: x, y1: y });
       }
+      batiments.tout(state);
       batTous = false;
       batSales.clear();
       lieuxSales = true;
@@ -228,7 +255,7 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
       salete = true;
     }
     if (lieuxSales) {
-      remplirLieux(cLieux, world, state, atlas, art);
+      remplirLieux(cLieux, world, state, decor, art);
       etiquettes.salir();
       lieuxSales = false;
       salete = true;
@@ -252,7 +279,7 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
         const x = (fantome.tile % N) + 0.5, y = Math.floor(fantome.tile / N) + 0.5;
         cAide.ecrire(n++, x, y, 1, 0, 0, 0, -1, 1, GENRE.carre, 0, fantome.valid ? 0x6fe06a : 0xf0503c);
         const im = batiments?.image(fantome.type);
-        if (im) cAide.ecrire(n++, x, y, 1, 14, 14, 0, im.cellule, im.images, GENRE.lieu, 0, im.couleur, 0.82);
+        if (im) cAide.ecrire(n++, x, y + 0.5, 0.92, 14, 14, 0, im.cellule, im.images, GENRE.lieu, 0, im.couleur, 0.82);
       }
       cAide.valider(n);
       aideSale = false;
@@ -318,7 +345,8 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
     const debut = performance.now();
     const brut = maintenant - precedent;
     precedent = maintenant;
-    const dt = Math.min(0.1, Math.max(0, brut / 1000));
+    // Temps réel écoulé, même à bas débit ; plafonné pour un retour d'onglet caché.
+    const dt = Math.min(0.5, Math.max(0, brut / 1000));
     if (brut > 0 && brut < 1000) fps += (1000 / Math.max(brut, 1) - fps) * Math.min(1, brut / 700);
 
     if (lireDpr() * qualite !== dpr) tailleSale = true;
@@ -345,7 +373,6 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
     if ((salete || bouge || doitAnimer) && !renderer.context.isLost) {
       versionVue = cam.version;
       salete = false;
-      dernierRendu = maintenant;
       const v = cam.vue;
       const c = u.uCam as Float32Array;
       c[0] = v.x; c[1] = v.y; c[2] = v.zoom * dpr; c[3] = v.zoom;
@@ -356,11 +383,13 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
       u.uDpr = dpr;
       const mode = u.uMode as Float32Array;
       mode[0] = state ? 1 : 0;
-      mode[1] = lisse(2.6, 5, v.zoom * Math.sqrt(dpr));
+      mode[1] = lisse(1.4, 2.6, v.zoom * Math.sqrt(dpr));
       mode[2] = animations ? 1 : 0;
       mode[3] = state ? 1 : 0;
       if (bateaux.presents) bateaux.avancer(u.uTemps as number, state?.tileFlags ?? null);
       if (missions.length) troupes.avancer(missions);
+      if (animations) trafic.avancer(Math.min(0.5, (maintenant - dernierRendu) / 1000), state?.tileFlags ?? null, v, cam.largeur, cam.hauteur);
+      dernierRendu = maintenant;
       motifs.avancer(v, cam.largeur, cam.hauteur);
       etiquettes.avancer(cam, state);
       appels = 0;
@@ -388,15 +417,80 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
     boucle(t);
   });
 
-  return {
+  let batiChargeMs = -1;
+  /**
+   * Images du royaume, à partir du premier attach() : d'abord ce qui est déjà
+   * posé, puis tous les bâtiments au stade 1. Les stades supérieurs et les
+   * remparts ne viennent que lorsque la partie en contient (en attendant, le
+   * stade inférieur est affiché avec un insigne).
+   */
+  const existantes = new Set(art.keys());
+  /** Une clé et ses images d'animation. */
+  const suite = (cle: string): string[] => {
+    const out = existantes.has(cle) ? [cle] : [];
+    for (let i = 0; existantes.has(`${cle}.${i}`); i++) out.push(`${cle}.${i}`);
+    return out;
+  };
+  const murs = [...existantes].filter((k) => k.startsWith('w.'));
+  const respirer = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 30)));
+  let batiOccupe = false;
+  let premierAttach = true;
+  const manquantes = new Set<string>();
+  const completerBati = async () => {
+    if (batiOccupe) return;
+    batiOccupe = true;
+    try {
+      await respirer(); // la carte s'affiche d'abord
+      await respirer();
+      const debut = performance.now();
+      while (!detruit && (manquantes.size || premierAttach)) {
+        // Le premier lot va au plus vite (la partie s'ouvre) ; la suite se glisse entre les images.
+        const demande = [...manquantes];
+        manquantes.clear();
+        const vite = premierAttach;
+        if (vite) {
+          premierAttach = false;
+          demande.push(...suite('x.fumee'));
+          for (const k of existantes) if (/^b\.[^@.]+(\.\d+)?$/.test(k)) manquantes.add(k);
+        }
+        const change = await bati.ajouter(demande, vite ? undefined : respirer);
+        if (detruit) return bati.detruire();
+        if (batiChargeMs < 0) batiChargeMs = performance.now() - debut;
+        if (change) {
+          for (const c of [cBatiments, cAide]) c.rebrancher(bati);
+          batiments?.oublierImages();
+          batTous = true;
+          aideSale = true;
+        }
+        await respirer();
+      }
+    } finally {
+      batiOccupe = false;
+    }
+  };
+  /** Appelé par le rendu des bâtiments quand il lui faut une image pas encore dessinée. */
+  const demandees = new Set<string>();
+  const reclamer = (cle: string): boolean => {
+    const cles = cle === 'w' ? murs : suite(cle);
+    if (!cles.length) return false;
+    if (demandees.has(cle)) return true; // une seule tentative par image
+    demandees.add(cle);
+    for (const k of cles) manquantes.add(k);
+    if (manquantes.size) completerBati().catch((e: unknown) => console.error('Images des bâtiments indisponibles', e));
+    return true;
+  };
+  surProgres(1);
+
+  const vuePublique: MapView = {
     attach(s: GameSim) {
       for (const f of desabonner) f();
       sim = s;
       state = s.state;
-      batiments = new RenduBatiments(cBatiments, cSocles, atlas, s);
+      batiments = new RenduBatiments(cBatiments, bati, s, reclamer);
       const bat = batiments;
       donnees.estPorte = (tile) => bat.estPorte(s.state, tile);
       batTous = true;
+      gardesSales = true;
       bateauxSales = true;
       missionsSales = true;
       lieuxSales = true;
@@ -423,6 +517,8 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
         s.on('villageGrew', () => { lieuxSales = true; }),
         s.on('seaRoutesChanged', () => { bateauxSales = true; }),
         s.on('missionsChanged', () => { missionsSales = true; }),
+        s.on('enceintesChanged', () => { gardesSales = true; }),
+        s.on('armyChanged', () => { gardesSales = true; }),
       ];
       cam.aller(world.startX + 0.5, world.startY + 0.5, 30, false);
       salete = true;
@@ -434,13 +530,15 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
       observateur.disconnect();
       gestes.detruire();
       for (const f of desabonner) f();
-      for (const c of [cSocles, cBatiments, cBateaux, cLieux, cTroupes, cAide]) c.detruire();
+      for (const c of couches) c.detruire();
       terrain.destroy();
       voile.destroy();
       motifs.detruire();
       etiquettes.detruire();
       geoTerrain.destroy(true);
-      for (const t of [sLointain, sFixe, sEtat, sBrume, sCalques, sBruit, sAtlasTerrain, sAtlasSprites]) t.destroy();
+      for (const t of [sLointain, sFixe, sEtat, sBrume, sCalques, sBruit, sSols]) t.destroy();
+      decor.detruire();
+      bati.detruire();
       scene.destroy();
       canvas.remove();
       renderer.destroy();
@@ -482,7 +580,8 @@ export async function createMapView(container: HTMLElement, world: WorldData, ar
     stats: () => ({ fps, drawCalls: dernierAppels, frameMs: couts.slice(0, Math.min(nCouts, couts.length)).sort()[Math.min(nCouts, couts.length) >> 1] ?? 0 }),
     setLabels(f) { etiquettes.definir(f); salete = true; },
     setGrid(m) { modeGrille = m; salete = true; },
-    motifCount: () => motifs.soumis,
     setAnimations(on) { animations = on; salete = true; },
   };
+  mesures.set(vuePublique, () => ({ motifs: motifs.soumis, batiChargeMs }));
+  return vuePublique;
 }

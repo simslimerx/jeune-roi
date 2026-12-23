@@ -14,7 +14,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 
 const base = process.argv[2] ?? 'http://localhost:5181/jeune-roi/';
 const extra = process.argv[3] ?? 'seed=7';
-const dossier = process.env.CAPTURES ?? '/tmp/claude-0/s/863575754736/scratchpad/view/';
+const dossier = process.env.CAPTURES ?? '/tmp/claude-0/s/863575754736/scratchpad/view2/';
 mkdirSync(dossier, { recursive: true });
 
 const PROFILS = [
@@ -47,7 +47,7 @@ for (const p of PROFILS) {
   await page.waitForFunction(() => window.visionneuse, null, { timeout: 120_000 });
   const debut = await page.evaluate(() => ({ generation: window.visionneuse.generation, creation: window.visionneuse.creation }));
   console.log(`\n== ${p.nom} ${p.viewport.width}x${p.viewport.height} : génération ${debut.generation.toFixed(0)} ms, création de la vue ${debut.creation.toFixed(0)} ms`);
-  for (const [nom, zoom] of [['loin', 0], ['region', 4], ['moyen', 13], ['pres', 44]]) {
+  for (const [nom, zoom] of [['loin', 0], ['region', 4], ['moyen', 16], ['pres', 44]]) {
     await page.evaluate((z) => { const { vue, monde } = window.visionneuse; vue.setCamera(monde.startX, monde.startY, z); }, zoom);
     await page.waitForTimeout(700);
     await page.screenshot({ path: `${dossier}${p.nom}-visionneuse-${nom}.png` });
@@ -56,11 +56,11 @@ for (const p of PROFILS) {
   // Semis de motifs : la vue qui en soumet le plus.
   const semis = await page.evaluate(async () => {
     const { vue, monde } = window.visionneuse;
-    vue.setCamera(monde.startX, monde.startY, 9);
+    vue.setCamera(monde.startX, monde.startY, 16);
     await new Promise((r) => setTimeout(r, 2500));
-    return { n: vue.motifCount(), js: vue.stats().frameMs };
+    return { n: window.visionneuse.mesuresDe(vue).motifs, js: vue.stats().frameMs };
   });
-  console.log(`  semis : ${semis.n} cases de motifs soumises au zoom 9, js ${semis.js.toFixed(2)} ms`);
+  console.log(`  semis : ${semis.n} cases de motifs soumises au zoom 16, js ${semis.js.toFixed(2)} ms`);
 
   // Conditions cibles, test automatique avec défilement.
   await page.goto(`${base}?${extra}&perf`);
@@ -78,7 +78,7 @@ for (const p of PROFILS) {
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${dossier}${p.nom}-resultat.png` });
   await page.evaluate(() => { document.getElementById('resultat').hidden = true; });
-  for (const [nom, zoom] of [['loin', 0], ['region', 4], ['moyen', 13], ['pres', 44]]) {
+  for (const [nom, zoom] of [['loin', 0], ['region', 4], ['moyen', 16], ['pres', 44]]) {
     await page.evaluate((z) => { const { vue, monde } = window.visionneuse; vue.setCamera(monde.startX, monde.startY, z); }, zoom);
     await page.waitForTimeout(700);
     await page.screenshot({ path: `${dossier}${p.nom}-charge-${nom}.png` });

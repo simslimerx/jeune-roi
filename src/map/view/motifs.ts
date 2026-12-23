@@ -1,20 +1,22 @@
 /** Semis de motifs de terrain : au plus deux niveaux de grossissement visibles à la fois, en fondu. */
 import { GlProgram, Mesh, Shader, Geometry, UniformGroup, type TextureSource } from 'pixi.js';
 import { MAP_SIZE, Terrain, TERRAIN_COUNT, type Camera } from '../../contracts';
-import type { AtlasCarte } from './atlas';
+import type { AtlasImages } from './atlas';
 import { MOTIF_FRAGMENT, MOTIF_VERTEX } from './shaders';
 
-/** Densité (part des cases semées) et taille en cases, par terrain. */
-const SEMIS: Partial<Record<Terrain, [densite: number, taille: number]>> = {
-  [Terrain.Mer]: [0.035, 1.3],
-  [Terrain.Cote]: [0.12, 1.1],
-  [Terrain.Lac]: [0.06, 1.1],
-  [Terrain.Plaine]: [0.24, 1.15],
-  [Terrain.Prairie]: [0.28, 1.15],
-  [Terrain.Foret]: [0.95, 1.6],
-  [Terrain.Colline]: [0.5, 1.9],
-  [Terrain.Montagne]: [0.62, 2.4],
-  [Terrain.Marais]: [0.5, 1.3],
+/** Motifs par case (au-delà de 1, le reste va au second rang) et échelle, par terrain. Recette de src/art/planche.ts, allégée sur les grandes étendues. */
+const SEMIS: Record<Terrain, [nombre: number, echelle: number]> = {
+  [Terrain.Mer]: [0.10, 0.8],
+  [Terrain.Cote]: [0.22, 0.75],
+  [Terrain.Lac]: [0.16, 0.75],
+  [Terrain.Riviere]: [0, 0.6],
+  [Terrain.Plaine]: [0.34, 0.72],
+  [Terrain.Prairie]: [0.34, 0.8],
+  [Terrain.Foret]: [1.9, 0.8],
+  [Terrain.Colline]: [0.45, 0.86],
+  [Terrain.Montagne]: [0.85, 0.92],
+  [Terrain.Marais]: [0.7, 0.85],
+  [Terrain.Fleuve]: [0.14, 0.75],
 };
 const PAS = [1, 3, 9, 27];
 
@@ -29,20 +31,24 @@ export class SemisMotifs {
   /** Nombre d'instances soumises à la dernière image (mesures). */
   soumis = 0;
 
-  constructor(communs: UniformGroup, atlas: AtlasCarte, sAtlas: TextureSource, sFixe: TextureSource, sEtat: TextureSource) {
+  constructor(communs: UniformGroup, atlas: AtlasImages, sFixe: TextureSource, sEtat: TextureSource) {
     const table = new Float32Array(TERRAIN_COUNT * 4);
+    let aucun = true;
     for (let t = 0; t < TERRAIN_COUNT; t++) {
-      const m = atlas.motifs[t]!;
-      const [densite, taille] = SEMIS[t as Terrain] ?? [0, 1];
-      table.set([m.cellule, m.nombre, densite, taille], t * 4);
+      const premier = atlas.image(`m.${t}.0`);
+      let nombre = 0;
+      while (premier && atlas.image(`m.${t}.${nombre}`)?.cellule === premier.cellule + nombre) nombre++;
+      if (nombre) aucun = false;
+      table.set([premier?.cellule ?? -1, nombre, ...SEMIS[t as Terrain]], t * 4);
     }
-    const aucun = atlas.motifs.every((m) => m.nombre === 0);
+    const gisement = atlas.image('d.1')?.cellule ?? -1;
     const programme = GlProgram.from({ vertex: MOTIF_VERTEX, fragment: MOTIF_FRAGMENT, name: 'carte-motifs' });
     // Les plus grands pas d'abord : les motifs fins se posent par-dessus. Sans motifs, seuls les gisements restent.
     for (const pas of aucun ? [1] : [...PAS].reverse()) {
       const uniforms = new UniformGroup({
         uFenetre: { value: new Float32Array(4), type: 'vec4<f32>' },
         uFondu: { value: 0, type: 'f32' },
+        uGisement: { value: gisement, type: 'f32' },
         uMotifs: { value: table, type: 'vec4<f32>', size: TERRAIN_COUNT },
       });
       const geometrie = new Geometry({
@@ -51,7 +57,7 @@ export class SemisMotifs {
       });
       const mesh = new Mesh({
         geometry: geometrie as never,
-        shader: new Shader({ glProgram: programme, resources: { carte: communs, semis: uniforms, uAtlas: sAtlas, uFixe: sFixe, uEtat: sEtat } }) as never,
+        shader: new Shader({ glProgram: programme, resources: { carte: communs, semis: uniforms, uAtlas: atlas.source, uCadres: atlas.cadres, uFixe: sFixe, uEtat: sEtat } }) as never,
       });
       this.couches.push({ pas, uniforms, geometrie, mesh });
       this.meshes.push(mesh);
@@ -61,8 +67,8 @@ export class SemisMotifs {
   avancer(vue: Camera, largeur: number, hauteur: number): void {
     this.soumis = 0;
     for (const c of this.couches) {
-      // Un motif apparaît quand son bloc atteint ~10 px CSS et cède la place au pas inférieur.
-      const fondu = lisse(8.5, 12.5, c.pas * vue.zoom) * (c.pas === 1 ? 1 : 1 - lisse(8.5, 12.5, (c.pas / 3) * vue.zoom));
+      // Un motif apparaît quand son bloc atteint ~15 px CSS et cède la place au pas inférieur.
+      const fondu = lisse(14, 17, c.pas * vue.zoom) * (c.pas === 1 ? 1 : 1 - lisse(14, 17, (c.pas / 3) * vue.zoom));
       c.mesh.visible = fondu > 0;
       if (!c.mesh.visible) continue;
       const l = largeur / vue.zoom / 2, h = hauteur / vue.zoom / 2;
@@ -70,7 +76,8 @@ export class SemisMotifs {
       // Débord : un motif dépasse de sa case, surtout vers le haut.
       const x0 = Math.max(0, Math.floor((vue.x - l) / c.pas) - 2), x1 = Math.min(dernier, Math.floor((vue.x + l) / c.pas) + 2);
       const y0 = Math.max(0, Math.floor((vue.y - h) / c.pas) - 1), y1 = Math.min(dernier, Math.floor((vue.y + h) / c.pas) + 3);
-      const n = Math.max(0, x1 - x0 + 1) * Math.max(0, y1 - y0 + 1);
+      // Deux rangs par ligne : l'arrière, puis l'avant.
+      const n = Math.max(0, x1 - x0 + 1) * Math.max(0, y1 - y0 + 1) * 2;
       if (!n) { c.mesh.visible = false; continue; }
       (c.uniforms.uniforms.uFenetre as Float32Array).set([x0, y0, x1 - x0 + 1, c.pas]);
       c.uniforms.uniforms.uFondu = fondu;

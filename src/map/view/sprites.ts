@@ -3,7 +3,8 @@
  * applique la caméra. Déplacer ou zoomer ne coûte donc RIEN côté JavaScript,
  * même avec 5 000 bâtiments ; on ne réécrit le tampon que si le contenu change.
  */
-import { Buffer, BufferUsage, Geometry, GlProgram, Mesh, Shader, type UniformGroup, type TextureSource } from 'pixi.js';
+import { Buffer, BufferUsage, Geometry, GlProgram, Mesh, Shader, type UniformGroup } from 'pixi.js';
+import type { AtlasImages } from './atlas';
 import { SPRITE_FRAGMENT, SPRITE_VERTEX } from './shaders';
 
 const FLOTTANTS = 11; // 2 position + 4 forme + 4 image + 1 couleur (4 octets)
@@ -18,9 +19,10 @@ export class CoucheSprites {
   private readonly tampon: Buffer;
   private readonly geometrie: Geometry;
   private capacite: number;
+  private readonly shader: Shader;
   nombre = 0;
 
-  constructor(uniforms: UniformGroup, atlas: TextureSource, capacite = 256) {
+  constructor(uniforms: UniformGroup, atlas: AtlasImages, capacite = 256) {
     this.capacite = capacite;
     this.f32 = new Float32Array(capacite * FLOTTANTS);
     this.u8 = new Uint8Array(this.f32.buffer);
@@ -39,9 +41,17 @@ export class CoucheSprites {
       indexBuffer: new Uint16Array([0, 1, 2, 0, 2, 3]),
     });
     programme ??= GlProgram.from({ vertex: SPRITE_VERTEX, fragment: SPRITE_FRAGMENT, name: 'carte-sprites' });
-    const shader = new Shader({ glProgram: programme, resources: { carte: uniforms, uAtlas: atlas } });
+    const shader = (this.shader = new Shader({
+      glProgram: programme, resources: { carte: uniforms, uAtlas: atlas.source, uCadres: atlas.cadres },
+    }));
     this.mesh = new Mesh({ geometry: this.geometrie as never, shader: shader as never });
     this.mesh.visible = false;
+  }
+
+  /** À appeler quand l'atlas vient d'être chargé : ses textures ont changé. */
+  rebrancher(atlas: AtlasImages): void {
+    this.shader.resources.uAtlas = atlas.source;
+    this.shader.resources.uCadres = atlas.cadres;
   }
 
   /** Garantit la place pour n instances (en gardant le contenu). */
@@ -71,10 +81,6 @@ export class CoucheSprites {
     this.u8[b + 1] = (couleur >> 8) & 255;
     this.u8[b + 2] = couleur & 255;
     this.u8[b + 3] = Math.round(alpha * 255);
-  }
-
-  effacer(i: number): void {
-    this.f32[i * FLOTTANTS + 2] = 0;
   }
 
   /** Envoie les instances [debut, fin[ au GPU (toutes par défaut) et fixe le nombre à dessiner. */

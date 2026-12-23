@@ -1,6 +1,6 @@
 /**
  * Données de cases destinées au GPU, tenues à jour côté processeur :
- *  - `fixe`     (RGBA) terrain, gisement, variante ; ne change jamais ;
+ *  - `fixe`     (RGBA) terrain, gisement, variante, tracé des rivières ; ne change jamais ;
  *  - `etat`     (RGBA) R : possession, découverte, route, raid, garde ;
  *                 G : raccords de route (4 bits), frontière (4 bits) ;
  *                 B : contour de garde (4 bits), niveau de route (2 bits), route reliée ;
@@ -159,10 +159,54 @@ export class DonneesCases {
     for (let i = 0, o = 0; i < TILE_COUNT; i++, o += 4) {
       this.fixe[o] = terrain[i]!;
       this.fixe[o + 1] = deposit[i]!;
-      this.fixe[o + 2] = variant[i]!;
-      this.fixe[o + 3] = 255;
+      this.fixe[o + 2] = variant[i]! & 15;
     }
+    this.tracerRivieres();
     this.rafraichir({ x0: 0, y0: 0, x1: N - 1, y1: N - 1 });
+  }
+
+  /**
+   * Une rivière se dessine comme un ruban posé sur la terre qui l'entoure.
+   * Par case de rivière : raccords (A, 4 bits bas), terre dessous (A, 4 bits
+   * hauts), et raccords qui s'évasent vers un lac, un fleuve ou la mer (B, bits
+   * hauts), quarts pleins NE, SE, SO, NO (G, bits hauts).
+   */
+  private tracerRivieres(): void {
+    const { terrain } = this.world;
+    const large = (t: number) => t === Terrain.Mer || t === Terrain.Lac || t === Terrain.Fleuve;
+    for (let y = 0, i = 0; y < N; y++) {
+      for (let x = 0; x < N; x++, i++) {
+        if (terrain[i] !== Terrain.Riviere) continue;
+        let raccords = 0, evase = 0;
+        const voir = (dedans: boolean, j: number, bit: number) => {
+          if (!dedans) return;
+          const t = terrain[j]!;
+          if (t === Terrain.Riviere) raccords |= bit;
+          else if (large(t)) { raccords |= bit; evase |= bit; }
+        };
+        // Carrés de 2 × 2 cases de rivière : un quart plein, sans petite île au milieu.
+        const riv = (dx: number, dy: number) => x + dx >= 0 && y + dy >= 0 && x + dx < N && y + dy < N && terrain[i + dy * N + dx] === Terrain.Riviere;
+        [[1, -1], [1, 1], [-1, 1], [-1, -1]].forEach(([dx, dy], k) => {
+          if (riv(dx!, 0) && riv(0, dy!) && riv(dx!, dy!)) this.fixe[i * 4 + 1] = this.fixe[i * 4 + 1]! | (16 << k);
+        });
+        voir(y > 0, i - N, 1); voir(x < N - 1, i + 1, 2); voir(y < N - 1, i + N, 4); voir(x > 0, i - 1, 8);
+        const compte = new Uint8Array(TERRAIN_COUNT);
+        for (let r = 1; r <= 3; r++) {
+          for (let dy = -r; dy <= r; dy++) {
+            for (let dx = -r; dx <= r; dx++) {
+              if (x + dx < 0 || y + dy < 0 || x + dx >= N || y + dy >= N) continue;
+              const t = terrain[i + dy * N + dx]!;
+              if (t !== Terrain.Riviere && !large(t)) compte[t] = compte[t]! + 1;
+            }
+          }
+          if (compte.some((c) => c > 0)) break;
+        }
+        let terre = Terrain.Prairie as number;
+        for (let t = 0; t < TERRAIN_COUNT; t++) if (compte[t]! > compte[terre]!) terre = t;
+        this.fixe[i * 4 + 2] = this.fixe[i * 4 + 2]! | (evase << 4);
+        this.fixe[i * 4 + 3] = raccords | (terre << 4);
+      }
+    }
   }
 
   attacher(state: GameState): void {

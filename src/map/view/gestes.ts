@@ -135,11 +135,15 @@ export function brancherGestes(
     } else if (etat === 'paint') {
       finirPaint(annule);
     } else if (etat === 'pan' && !annule) {
-      // Vitesse mesurée sur les 160 dernières millisecondes ; aucune si le doigt s'est arrêté avant de se lever.
-      const recentes = e.timeStamp - (traces[traces.length - 1]?.t ?? 0) < 90 ? traces.filter((t) => e.timeStamp - t.t < 160) : [];
-      const a = recentes[0];
-      const b = recentes[recentes.length - 1];
-      if (a && b && b.t - a.t > 8) cam.lancer(((b.x - a.x) / (b.t - a.t)) * 1000, ((b.y - a.y) / (b.t - a.t)) * 1000);
+      // Vitesse sur les derniers déplacements reçus. À bas débit d'images ils arrivent
+      // espacés : on juge l'arrêt du doigt par rapport à leur propre cadence.
+      const b = traces[traces.length - 1]!;
+      const cadence = traces.length > 1 ? b.t - traces[traces.length - 2]!.t : 0;
+      if (e.timeStamp - b.t < Math.min(250, Math.max(90, 2.5 * cadence))) {
+        let a = b;
+        for (let i = traces.length - 2; i >= 0 && b.t - a.t < 60; i--) a = traces[i]!;
+        if (b.t - a.t > 4) cam.lancer(((b.x - a.x) / (b.t - a.t)) * 1000, ((b.y - a.y) / (b.t - a.t)) * 1000);
+      }
     }
     if (doigts.size === 0) {
       etat = 'repos';

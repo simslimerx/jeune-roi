@@ -4,21 +4,15 @@ import { CELLULE, CELLULE_PONT, LOD_MAX, MARGE, TUILE } from './atlas';
 
 const f = (n: number) => (Number.isInteger(n) ? n + '.0' : String(n));
 
-const COMMUN = /* glsl */ `
-#define N ${f(MAP_SIZE)}
-#define TUILE ${f(TUILE)}
-#define MARGE ${f(MARGE)}
-#define CELLULE ${f(CELLULE)}
-#define LOD_MAX ${f(LOD_MAX)}
-/** Lit une image de l'atlas ; uv dans [0,1] à l'intérieur de la cellule. */
-vec4 lireAtlas(sampler2D atlas, float cellule, vec2 uv, float lod) {
-  vec2 dim = vec2(textureSize(atlas, 0));
-  float colonnes = floor(dim.x / CELLULE + 0.5);
-  float ligne = floor((cellule + 0.5) / colonnes);
-  vec2 o = vec2(cellule - ligne * colonnes, ligne) * CELLULE + MARGE;
-  return textureLod(atlas, (o + uv * TUILE) / dim, lod);
+/** Cadres d'un atlas d'images : ligne 0 = x, y, l, h (px) ; ligne 1 = ancrage x, y (px), cases par px. */
+const CADRES = /* glsl */ `
+uniform highp sampler2D uCadres;
+void cadre(float n, out vec4 place, out vec4 pied) {
+  place = texelFetch(uCadres, ivec2(int(n), 0), 0);
+  pied = texelFetch(uCadres, ivec2(int(n), 1), 0);
 }
 `;
+const N_CASES = `#define N ${f(MAP_SIZE)}\n`;
 
 export const TERRAIN_VERTEX = /* glsl */ `#version 300 es
 precision highp float;
@@ -59,7 +53,7 @@ float decouvert(vec2 p) {
 export const TERRAIN_FRAGMENT = /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
-in vec2 vMonde;
+${N_CASES}in vec2 vMonde;
 out vec4 couleur;
 uniform vec4 uCam;
 uniform vec4 uMode;      // brouillard, part de détail, animations, partie en cours
@@ -69,11 +63,25 @@ uniform sampler2D uLointain;
 uniform sampler2D uFixe;
 uniform sampler2D uEtat;
 uniform sampler2D uBrume;
-uniform sampler2D uAtlas;
+uniform sampler2D uSols;
 uniform sampler2D uBruit;
-${COMMUN}${CASES}${BRUME}
-/** Distance de g (centre de la case = 0) à l'axe de la route selon ses raccords. */
-float axeRoute(vec2 g, int m) {
+#define TUILE ${f(TUILE)}
+#define MARGE ${f(MARGE)}
+#define CELLULE ${f(CELLULE)}
+#define LOD_MAX ${f(LOD_MAX)}
+#define RIVIERE ${f(Terrain.Riviere)}
+${CASES}${BRUME}
+vec4 fixe(ivec2 c) { return floor(texelFetch(uFixe, clamp(c, ivec2(0), BORNE), 0) * 255.0 + 0.5); }
+/** Lit un sol (ou un pont) de la grille ; uv dans [0,1]. */
+vec4 lireSol(float cellule, vec2 uv, float lod) {
+  vec2 dim = vec2(textureSize(uSols, 0));
+  float colonnes = floor(dim.x / CELLULE + 0.5);
+  float ligne = floor((cellule + 0.5) / colonnes);
+  vec2 o = vec2(cellule - ligne * colonnes, ligne) * CELLULE + MARGE;
+  return textureLod(uSols, (o + uv * TUILE) / dim, lod);
+}
+/** Distance de g (centre de la case = 0) à l'axe d'une route ou d'une rivière selon ses raccords. */
+float axe(vec2 g, int m) {
   // Virage simple : un quart de cercle plutôt qu'un angle.
   if (m == 3) return abs(length(g - vec2(0.5, -0.5)) - 0.5);
   if (m == 6) return abs(length(g - vec2(0.5, 0.5)) - 0.5);
@@ -91,97 +99,114 @@ void main() {
   vec2 p = vMonde;
   float px = uCam.z;
   float detail = uMode.y;
+  ivec2 c = ivec2(floor(p));
   if (decouvert(p) < 0.004) { couleur = vec4(0.0, 0.0, 0.0, 1.0); return; }
 
-  // Lisières ondulées : la carte est lue à une position un peu déplacée.
+  // Position ondulée : les lisières ne suivent pas les cases.
   vec2 bruit = texture(uBruit, p * 0.047).rg - 0.5;
-  vec2 q = p + bruit * 1.0 * smoothstep(2.0, 6.0, px);
-  vec2 fq = q - 0.5;
-  vec2 base = floor(fq);
-  vec2 ff = fq - base;
+  vec2 b1 = texture(uBruit, p * 0.081).rg - 0.5;
+  vec2 b2 = texture(uBruit, p * 0.25 + 0.4).rg - 0.5;
+  vec2 q = p + (b1 * 0.75 + b2 * 0.32) * smoothstep(1.5, 4.0, px);
 
-  // Vue d'ensemble : couleurs plates ombrées, interpolées.
-  vec2 fin = clamp((ff - 0.5) * clamp(px * 0.3, 1.0, 2.5) + 0.5, 0.0, 1.0);
-  vec3 loin = textureLod(uLointain, (base + fin + 0.5) / N, max(0.0, -log2(px))).rgb;
+  // Vue d'ensemble : couleurs plates ombrées.
+  vec3 loin = textureLod(uLointain, q / N, max(0.0, -log2(px))).rgb;
   vec2 hors = max(max(-p, p - N), 0.0);
   float dehors = max(hors.x, hors.y);
   vec3 col = loin;
 
   if (detail > 0.0 && dehors <= 0.0) {
-    ivec2 b0 = ivec2(base);
-    vec4 T = vec4(
-      octets(uFixe, b0).r, octets(uFixe, b0 + ivec2(1, 0)).r,
-      octets(uFixe, b0 + ivec2(0, 1)).r, octets(uFixe, b0 + ivec2(1, 1)).r);
-    // Rivage : ligne de niveau de la part d'eau interpolée, donc une courbe lisse.
-    vec4 plat = vec4((1.0 - ff.x) * (1.0 - ff.y), ff.x * (1.0 - ff.y), (1.0 - ff.x) * ff.y, ff.x * ff.y);
-    vec4 mouille = vec4(estEau(T.x), estEau(T.y), estEau(T.z), estEau(T.w));
-    float part = dot(plat, mouille);
-    float net = clamp(0.8 / px, 0.015, 0.3);
+    // Part de chaque terrain autour du point : noyau lisse 3 × 3 (B-spline). Trois
+    // terrains distincts au plus sont gardés, ce qui suffit presque partout.
+    ivec2 b = ivec2(floor(q));
+    vec2 f = q - vec2(b);
+    vec3 wx = vec3(0.5 * (1.0 - f.x) * (1.0 - f.x), 0.75 - (f.x - 0.5) * (f.x - 0.5), 0.5 * f.x * f.x);
+    vec3 wy = vec3(0.5 * (1.0 - f.y) * (1.0 - f.y), 0.75 - (f.y - 0.5) * (f.y - 0.5), 0.5 * f.y * f.y);
+    vec4 ici = fixe(b);
+    bool riviere = ici.r == RIVIERE;
+    bool plein = !riviere && estEau(ici.r);   // eau large : une rivière voisine y compte comme de l'eau
+    vec3 T = vec3(-1.0), S = vec3(0.0);
+    T.x = riviere ? floor(ici.a / 16.0) : ici.r;
+    for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) {
+      vec4 k = x == 1 && y == 1 ? ici : fixe(b + ivec2(x - 1, y - 1));
+      float t = k.r == RIVIERE ? (plein ? ici.r : floor(k.a / 16.0)) : k.r;
+      float w = wx[x] * wy[y];
+      if (t == T.x) S.x += w;
+      else if (T.y < 0.0 || t == T.y) { T.y = t; S.y += w; }
+      else if (T.z < 0.0 || t == T.z) { T.z = t; S.z += w; }
+    }
+    vec3 mouille = vec3(estEau(T.x), estEau(T.y), estEau(T.z));
+    float part = dot(S, mouille) / (S.x + S.y + S.z);
+    float fonte = 0.0;
+    float debit = 0.0;                         // 1 dans le ruban d'une rivière
+    // Le lit d'une rivière ondule sans tremblement : grand bruit seulement.
+    vec2 qr = p + b1 * 0.7 * smoothstep(1.5, 4.0, px);
+    ivec2 br = ivec2(floor(qr));
+    vec4 lit = br == b ? ici : fixe(br);
+    if (lit.r == RIVIERE) {
+      vec2 g = qr - vec2(br) - 0.5;
+      int m = int(mod(lit.a, 16.0)), ev = int(floor(lit.b / 16.0));
+      float l = 0.29 + 0.10 * (bruit.x + b2.x * 0.4);
+      // Embouchure : le lit s'évase et prend peu à peu la teinte de l'eau qui le reçoit.
+      vec4 vers = vec4(-g.y, g.x, g.y, -g.x) * vec4(float(ev & 1), float((ev >> 1) & 1), float((ev >> 2) & 1), float((ev >> 3) & 1));
+      float bouche = max(max(vers.x, vers.y), max(vers.z, vers.w));
+      l = max(l, mix(0.29, 0.58, smoothstep(0.0, 0.5, bouche)));
+      fonte = smoothstep(0.05, 0.42, bouche);
+      float ruban = 0.5 + l - axe(g, m);
+      int quarts = int(floor(lit.g / 16.0));
+      if ((quarts & (g.x > 0.0 ? (g.y < 0.0 ? 1 : 2) : (g.y > 0.0 ? 4 : 8))) != 0) ruban = max(ruban, 0.79);
+      if (ruban > part) { part = ruban; debit = 1.0; }
+    }
+    float net = clamp(0.7 / px, 0.02, 0.35);
     float eau = smoothstep(0.5 - net, 0.5 + net, part);
-    // Terres : chaque terrain « pousse » selon sa part interpolée et un bruit qui
-    // lui est propre ; la puissance resserre le fondu, comme deux touches de pinceau.
-    vec2 poil = texture(uBruit, p * 0.31).rg - 0.5;
-    vec4 poids = plat + 0.0001;
-    if (any(notEqual(T, T.xxxx))) for (int i = 0; i < 4; i++) { // en plein terrain, rien à mêler
-      float s = dot(plat, vec4(equal(T, vec4(T[i]))));
-      float n = dot(poil, vec2(cos(T[i] * 2.4), sin(T[i] * 2.4)));
-      float k = max(0.02, s + 0.45 * n);
-      k *= k; k *= k;
-      poids[i] = (plat[i] + 0.0001) / (s + 0.0002) * k;
+
+    // Poids durcis : chaque terrain garde sa teinte, le fondu reste étroit et irrégulier.
+    vec3 P = S * S; P = P * P * S;
+    float lod = clamp(log2(TUILE / px), 0.0, LOD_MAX + 0.6);
+    vec2 uv = p - vec2(c);
+    float variante = mod(fixe(c).b, 4.0);
+    vec3 terre = vec3(0.0), onde = loin, large = vec3(0.0);
+    float pt = 0.0, po = 0.0, mer = 0.0;
+    if (debit > 0.5 && eau > 0.0) { onde = lireSol(RIVIERE * 4.0 + variante, uv, lod).rgb; }
+    for (int i = 0; i < 3; i++) {
+      if (T[i] < 0.0 || P[i] < 0.002 * (P.x + P.y + P.z)) continue;
+      bool e = mouille[i] > 0.5;
+      if ((e && (eau <= 0.0 || (debit > 0.5 && fonte <= 0.0))) || (!e && eau >= 1.0)) continue;
+      vec3 v = lireSol(T[i] * 4.0 + variante, uv, lod).rgb;
+      if (e) { large += v * P[i]; po += P[i]; if (T[i] < 0.5) mer += P[i]; }
+      else { terre += v * P[i]; pt += P[i]; }
+    }
+    // Un rivage fin peut n'avoir qu'un des deux côtés parmi les poids gardés.
+    terre = pt > 0.0 ? terre / pt : loin;
+    if (po > 0.0) {
+      onde = mix(large / po, onde, debit * (1.0 - fonte));
+      mer *= (1.0 - debit * (1.0 - fonte)) / po;
     }
 
-    // Un sol couvre 2 × 2 cases ; sa variante change d'un carré à l'autre (raccord parfait).
-    vec2 bloc = floor(p * 0.5);
-    float variante = mod(octets(uFixe, ivec2(bloc) * 2).b, 4.0);
-    vec2 uv = p * 0.5 - bloc;
-    float lod = clamp(log2(TUILE * 0.5 / px), 0.0, LOD_MAX);
-    vec3 terre = vec3(0.0), onde = vec3(0.0);
-    float pt = 0.0, po = 0.0, mer = 0.0;
-    vec3 vus[4];
-    for (int i = 0; i < 4; i++) {
-      float t = T[i];
-      bool e = mouille[i] > 0.5;
-      if ((e && eau <= 0.0) || (!e && eau >= 1.0)) { vus[i] = vec3(0.0); continue; }
-      if (i > 0 && t == T[0]) vus[i] = vus[0];
-      else if (i > 1 && t == T[1]) vus[i] = vus[1];
-      else if (i > 2 && t == T[2]) vus[i] = vus[2];
-      else vus[i] = lireAtlas(uAtlas, t * 4.0 + variante, uv, lod).rgb;
-      if (e) {
-        float w = plat[i] + 0.001;
-        onde += vus[i] * w; po += w;
-        if (t < 0.5) mer += w;
-      } else { terre += vus[i] * poids[i]; pt += poids[i]; }
-    }
-    float grand = texture(uBruit, p * 0.0041).r + 0.5 * texture(uBruit, p * 0.0163).g;
-    if (pt > 0.0) {
-      terre /= pt;
-      // Lavis : nuances à grande et à petite échelle.
-      terre *= 0.85 + 0.17 * grand + 0.10 * poil.x;
-      // Le relief ombré de la vue d'ensemble reste perceptible.
-      terre = mix(terre, loin, mix(0.62, 0.0, smoothstep(5.0, 34.0, uCam.w)) * (1.0 - smoothstep(0.0, 0.1, part)));
-      // Berge humide.
-      terre *= 1.0 - 0.24 * smoothstep(0.26, 0.5, part + poil.y * 0.12);
-    }
-    if (po > 0.0) {
-      onde /= po;
-      mer /= po;
-      onde = mix(onde, loin, 0.6 * mer);
-      float t = uTemps * uMode.z;
+    // Grandes nappes claires et sombres : cassent la répétition.
+    float nappe = 1.0 + (texture(uBruit, p * vec2(0.034, 0.044)).r - 0.5) * 0.20
+      + (texture(uBruit, p * 0.0052).g - 0.5) * 0.22;
+    terre = mix(terre, loin, 0.5 * (1.0 - smoothstep(4.0, 26.0, uCam.w))) * nappe;
+    onde *= nappe;
+    onde = mix(onde, loin, mer * mix(0.55, 0.28, smoothstep(4.0, 26.0, uCam.w)));
+    float t = uTemps * uMode.z;
+    if (eau > 0.0) {
       float r1 = texture(uBruit, p * vec2(0.055, 0.11) + vec2(t * 0.006, t * 0.004)).r;
       float r2 = texture(uBruit, p * vec2(0.08, 0.15) - vec2(t * 0.007, -t * 0.003)).g;
-      onde += vec3(0.75, 0.9, 1.0) * smoothstep(0.045, 0.0, abs(r1 - r2)) * 0.12;
-      // Écume : liseré clair au bord, puis une vague qui va et vient en mer.
-      float e = part - 0.5 + poil.x * 0.12;
-      float ecume = 0.62 * (1.0 - smoothstep(0.05, 0.05 + max(0.08, 1.2 / px), e));
-      float vague = 0.25 + 0.07 * sin(t * 0.9 + (p.x + p.y) * 0.35);
-      ecume = max(ecume, mer * 0.30 * smoothstep(0.05, 0.0, abs(e - vague)));
-      onde = mix(onde, vec3(0.90, 0.97, 0.97), ecume);
+      onde += vec3(0.75, 0.9, 1.0) * smoothstep(0.04, 0.0, abs(r1 - r2)) * 0.035 * smoothstep(5.0, 14.0, px);
     }
-    col = mix(loin, mix(terre, onde, eau), detail);
+    // Rivage : terre humide, hauts-fonds clairs, liseré d'écume (jamais plus fin qu'un pixel).
+    float e = part + (texture(uBruit, p * 0.56).r - 0.5) * 0.12;
+    terre = mix(terre, vec3(0.47, 0.38, 0.24), 0.35 * smoothstep(0.28, 0.46, e));
+    float fond = clamp(1.0 - (e - 0.5) / 0.43, 0.0, 1.0);
+    onde = mix(onde, vec3(0.59, 0.84, 0.86), fond * mix(0.5, 0.16, debit));
+    col = mix(terre, onde, eau);
+    float demi = max(0.055, 0.75 / px);
+    float ecume = 1.0 - smoothstep(0.35 * demi, demi, abs(e - 0.51 - 0.012 * sin(t * 1.1 + (p.x - p.y) * 0.6)));
+    col = mix(col, vec3(0.98, 0.98, 0.94), ecume * mix(0.82, 0.42, debit) * smoothstep(0.5, 6.0, px * (1.0 - 0.45 * debit)));
+    col = mix(loin, col, detail);
   }
 
   // Route : ruban de terre sinueux ; pont sur l'eau.
-  ivec2 c = ivec2(floor(p));
   vec3 etat = octets(uEtat, c);
   if (dehors <= 0.0 && (int(etat.r) & 4) != 0) {
     int info = int(etat.b) >> 4;
@@ -193,11 +218,11 @@ void main() {
     vec3 de = col;
     if (detail > 0.0 && estEau(t)) {
       float k = ((m & 10) != 0 ? 0.0 : 1.0) + (t == ${f(Terrain.Riviere)} ? 0.0 : 2.0);
-      vec4 r = lireAtlas(uAtlas, ${f(CELLULE_PONT)} + float(niveau - 1) * 4.0 + k, fr, clamp(log2(TUILE / px), 0.0, LOD_MAX));
+      vec4 r = lireSol(${f(CELLULE_PONT)} + float(niveau - 1) * 4.0 + k, fr, clamp(log2(TUILE / px), 0.0, LOD_MAX));
       de = de * (1.0 - r.a) + r.rgb;
     } else {
       vec2 grain = texture(uBruit, p * 0.42).rg - 0.5;
-      float d = axeRoute(fr - 0.5 + bruit.yx * 0.55, m) + grain.x * 0.07;
+      float d = axe(fr - 0.5 + bruit.yx * 0.55, m) + grain.x * 0.07;
       float l = 0.13 + 0.025 * float(niveau);
       float aa = max(0.02, 0.8 / px);
       float bord = 1.0 - smoothstep(l + 0.05 - aa, l + 0.05 + aa, d);
@@ -324,10 +349,10 @@ void main() {
 
 /**
  * Semis de motifs (arbres, pics, roseaux, gisements), SANS tampon ni calcul
- * côté JavaScript : l'instance n° i est la case n° i de la fenêtre visible, et
- * le shader lit lui-même terrain et variante. L'ordre des instances, ligne par
- * ligne, donne le tri par ordonnée. Aux zooms éloignés, un motif plus grand
- * remplace un bloc de `pas` × `pas` cases.
+ * côté JavaScript : l'instance n° i est un emplacement de la fenêtre visible,
+ * et le shader lit lui-même terrain et variante. Chaque ligne de cases donne
+ * deux rangs (le fond, puis l'avant), dans l'ordre : c'est le tri par ordonnée.
+ * Aux zooms éloignés, un motif agrandi remplace un bloc de `pas` × `pas` cases.
  */
 export const MOTIF_VERTEX = /* glsl */ `#version 300 es
 precision highp float;
@@ -336,17 +361,19 @@ precision highp sampler2D;
 in vec2 aPosition;
 uniform vec4 uCam;
 uniform vec2 uVue;
-uniform float uDpr;
 uniform vec4 uFenetre;   // premier bloc x, y, colonnes, pas
 uniform float uFondu;
-uniform vec4 uMotifs[${TERRAIN_COUNT}]; // première cellule, nombre, densité, taille
+uniform vec4 uMotifs[${TERRAIN_COUNT}]; // première image, nombre, motifs par case, échelle
+uniform float uGisement; // image du gisement n° 1, ou -1
 uniform sampler2D uFixe;
 uniform sampler2D uEtat;
+uniform sampler2D uAtlas;
 out vec2 vUv;
-flat out vec3 vMotif;    // cellule, taille en px réels, opacité
-${CASES}
-uint hache(uvec2 v) {
-  uint h = v.x * 374761393u + v.y * 668265263u;
+flat out vec2 vMotif;    // niveau de mipmap, opacité
+#define LOD_MAX ${f(LOD_MAX)}
+${CASES}${CADRES}
+uint hache(uvec3 v) {
+  uint h = v.x * 374761393u + v.y * 668265263u + v.z * 2246822519u;
   h = (h ^ (h >> 13)) * 1274126177u;
   return h ^ (h >> 16);
 }
@@ -354,48 +381,70 @@ bool occupe(ivec2 c) { return texelFetch(uEtat, clamp(c, ivec2(0), BORNE), 0).a 
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   vUv = vec2(0.0);
-  vMotif = vec3(0.0);
+  vMotif = vec2(0.0);
   int pas = int(uFenetre.w);
   int colonnes = int(uFenetre.z);
-  ivec2 bloc = ivec2(uFenetre.xy) + ivec2(gl_InstanceID % colonnes, gl_InstanceID / colonnes);
+  int rang = gl_InstanceID / colonnes;
+  float fond = float(1 - rang % 2);   // 1 : arrière de la case, 0 : avant
+  ivec2 bloc = ivec2(uFenetre.xy) + ivec2(gl_InstanceID % colonnes, rang / 2);
   ivec2 c = bloc * pas + pas / 2;
   if (any(lessThan(c, ivec2(0))) || any(greaterThan(c, BORNE))) return;
-  uint h = hache(uvec2(c));
+  uint h = hache(uvec3(uvec2(c), uint(fond)));
   vec4 al = vec4(uvec4(h, h >> 8, h >> 16, h >> 24) & 255u) / 255.0;
+  uint h2 = hache(uvec3(uvec2(c.yx), 7u + uint(fond)));
+  vec3 al2 = vec3(uvec3(h2, h2 >> 8, h2 >> 16) & 255u) / 256.0;
   vec3 info = octets(uFixe, c);
+  info.g = mod(info.g, 16.0);
   vec4 m = uMotifs[int(info.r)];
   float P = float(pas);
-  float taille = m.w * (0.86 + 0.28 * al.y);
-  float cellule = m.x + floor(al.z * 0.9999 * m.y);
-  vec2 ecart = (al.yw - 0.5) * vec2(0.8, 0.55) * P;
+  float echelle = m.w * (0.88 + 0.24 * al.y);
+  float v = floor(al2.x * m.y);
+  bool mont = info.r == ${f(Terrain.Montagne)};
+  // Les grands pics restent rares : ils ponctuent le massif.
+  if (mont && (v == 3.0 || v == 4.0) && al2.z < 0.4) v = 1.0;
+  if (mont) echelle *= al2.y > 0.84 ? 1.5 : 0.92;
+  float image = m.x + v;
+  bool miroir = !mont && info.r != ${f(Terrain.Colline)} && al2.y < 0.5;
+  vec2 pied;
   if (pas == 1) {
     if (occupe(c)) return;
     if (info.g > 0.5) {
-      cellule = info.g - 1.0;           // gisement : prime sur le motif du terrain
-      taille = 0.95;
-      ecart *= 0.6;
+      if (fond > 0.5 || uGisement < 0.0) return;
+      image = uGisement + info.g - 1.0;   // gisement : prime sur le motif du terrain
+      echelle = 0.62; miroir = false;
+      pied = vec2(c) + vec2(0.5, 0.86) + (al.xw - 0.5) * vec2(0.45, 0.30);
     } else {
-      if (m.y < 0.5 || al.x > m.z) return;
-      // Près d'une route, d'un bâtiment ou d'un autre terrain, un motif plus petit : rien n'est caché.
-      if (taille > 1.15) {
-        bool serre = occupe(c + ivec2(1, 0)) || occupe(c - ivec2(1, 0)) || occupe(c - ivec2(0, 1))
-          || octets(uFixe, c + ivec2(1, 0)).r != info.r || octets(uFixe, c - ivec2(1, 0)).r != info.r || octets(uFixe, c - ivec2(0, 1)).r != info.r;
-        if (serre) { taille = min(taille, 1.15); ecart *= 0.5; }
+      // Avant : toujours présent si la densité dépasse 1 ; arrière : le reste.
+      float chance = fond > 0.5 ? m.z - 1.0 : m.z;
+      if (m.y < 0.5 || al.x >= chance) return;
+      float cote = m.z > 1.5 ? (fond > 0.5 ? 0.24 : -0.24) : 0.0;
+      pied = vec2(c) + vec2(0.5 + cote, 0.82 - 0.34 * fond) + (al.zw - 0.5) * 0.5;
+      // Un grand motif au sud d'une route ou d'un bâtiment les cacherait : il se fait petit.
+      if (m.w * m.z > 0.8 && (occupe(c - ivec2(0, 1)) || occupe(c + ivec2(1, 0)) || occupe(c - ivec2(1, 0)))) {
+        if (fond > 0.5) return;
+        echelle *= 0.6;
+        pied = vec2(c) + vec2(0.5, 0.92) + (al.zw - 0.5) * vec2(0.3, 0.12);
       }
     }
   } else {
-    // Vue d'ensemble : seulement les reliefs et les forêts, au cœur des grands ensembles.
-    if (m.y < 0.5 || m.z < 0.35 || al.x > m.z + 0.25) return;
+    // Vue d'ensemble : seulement reliefs, forêts et marais, au cœur des grands ensembles.
+    bool foret = m.z > 1.5;
+    if (m.y < 0.5 || info.r < 5.5 || info.r > 9.5 || (fond > 0.5 && !foret) || al.x > (foret || mont ? 0.95 : 0.55)) return;
     int r = max(1, pas / 3);
     if (octets(uFixe, c + ivec2(r, 0)).r != info.r || octets(uFixe, c - ivec2(r, 0)).r != info.r
       || octets(uFixe, c + ivec2(0, r)).r != info.r || octets(uFixe, c - ivec2(0, r)).r != info.r) return;
-    taille = P * min(1.35, m.w * 0.72) * (0.75 + 0.5 * al.y);
+    if (occupe(c) || occupe(c + ivec2(r, 0)) || occupe(c - ivec2(r, 0)) || occupe(c + ivec2(0, r)) || occupe(c - ivec2(0, r))) return;
+    echelle *= P * (0.75 + 0.35 * al2.z);
+    pied = vec2(c) + 0.5 + vec2(foret ? (fond > 0.5 ? 0.24 : -0.24) : 0.0, 0.32 - 0.34 * fond) * P + (al.zw - 0.5) * vec2(0.7, 0.5) * P;
   }
-  // Ancré en bas : le pied du motif est dans sa case.
-  vec2 pied = vec2(c) + 0.5 + ecart + vec2(0.0, 0.36 * P);
-  vec2 e = (pied - uCam.xy + vec2(aPosition.x, aPosition.y - 0.5) * taille) * uCam.z;
-  vUv = aPosition + 0.5;
-  vMotif = vec3(cellule, taille * uCam.z, uFondu);
+  vec4 F, A;
+  cadre(image, F, A);
+  vec2 coin = aPosition + 0.5;
+  vUv = (F.xy + coin * F.zw) / vec2(textureSize(uAtlas, 0));
+  vec2 d = (coin * F.zw - A.xy) * A.z * echelle;
+  if (miroir) d.x = -d.x;
+  vec2 e = (pied - uCam.xy + d) * uCam.z;
+  vMotif = vec2(clamp(-log2(A.z * echelle * uCam.z), 0.0, LOD_MAX), uFondu);
   gl_Position = vec4(e.x / uVue.x * 2.0, -e.y / uVue.y * 2.0, 0.0, 1.0);
 }
 `;
@@ -403,62 +452,98 @@ void main() {
 export const MOTIF_FRAGMENT = /* glsl */ `#version 300 es
 precision highp float;
 in vec2 vUv;
-flat in vec3 vMotif;
+flat in vec2 vMotif;
 out vec4 couleur;
 uniform sampler2D uAtlas;
-${COMMUN}
 void main() {
-  couleur = lireAtlas(uAtlas, vMotif.x, vUv, clamp(log2(TUILE / vMotif.y), 0.0, LOD_MAX)) * vMotif.z;
+  couleur = textureLod(uAtlas, vUv, vMotif.x) * vMotif.y;
 }
 `;
 
 /** Genres d'instances de la couche de sprites (attribut iImage.z). */
-export const GENRE = { batiment: 0, lieu: 1, lueur: 2, ecusson: 3, carre: 4, anneau: 5, mobile: 6, fanion: 7 } as const;
+export const GENRE = { batiment: 0, lieu: 1, lueur: 2, ecusson: 3, carre: 4, anneau: 5, mobile: 6, fanion: 7, decor: 8, fumee: 9 } as const;
 
+/**
+ * Sprites instanciés. Une image est posée par son ancrage (le pied) sur le
+ * point donné ; quand elle est agrandie pour rester lisible de loin, elle se
+ * recentre peu à peu sur sa case.
+ */
 export const SPRITE_VERTEX = /* glsl */ `#version 300 es
 precision highp float;
+precision highp int;
+precision highp sampler2D;
 in vec2 aPosition;   // coin, -0.5..0.5
-in vec2 iPosition;   // centre, en cases
-in vec4 iForme;      // taille (cases), minimum px CSS de loin, minimum px CSS de près, rotation
-in vec4 iImage;      // cellule (-1 : aucune), nombre d'images, genre, phase
+in vec2 iPosition;   // pied (milieu du bas de la case), en cases ; centre pour les mobiles et les formes
+in vec4 iForme;      // échelle (ou taille en cases), minimum px CSS de loin, minimum px CSS de près, rotation (décor : 1 = miroir)
+in vec4 iImage;      // image (-1 : aucune), nombre d'images, genre, phase
 in vec4 iCouleur;
 uniform vec4 uCam;
 uniform vec2 uVue;
 uniform float uTemps;
 uniform float uDpr;
-out vec2 vUv;
-flat out vec4 vInfo;    // cellule, part d'image (0 = point), genre, taille en px réels
+uniform sampler2D uAtlas;
+out vec2 vUv;           // 0..1 dans le quadrilatère
+flat out vec4 vRect;    // rectangle dans l'atlas (0..1)
+flat out vec4 vInfo;    // mipmap, part d'image (0 = point), genre, plus petit côté en px réels
 flat out vec4 vCouleur;
 flat out float vAlpha;
+flat out vec2 vTaille;  // px réels
+#define LOD_MAX ${f(LOD_MAX)}
+${CADRES}
 void main() {
   float z = uCam.w;
-  float genre = iImage.z;
-  float s = iForme.x * z;
-  float image = 1.0;
+  int genre = int(iImage.z + 0.5);
   float alpha = iCouleur.a;
-  if (genre < 0.5) {                       // bâtiment
-    image = smoothstep(7.0, 10.0, s);
-    s = max(mix(s * 0.8, s, image), 1.8);
-    alpha *= smoothstep(1.6, 3.2, z);
-  } else if (genre < 1.5 || (genre > 5.5 && genre < 6.5)) { // lieu, mobile
-    s = max(s, mix(iForme.y, iForme.z, smoothstep(1.4, 6.0, z)));
-    image = smoothstep(9.0, 13.0, s);
-  } else if (genre < 3.5 || genre > 6.5) { // lueur, écusson, fanion
-    s = max(s, mix(iForme.y, iForme.z, smoothstep(1.4, 6.0, z)));
+  float n = iImage.x;
+  if (iImage.y > 1.5) n += mod(floor(uTemps * 5.0 + iImage.w * iImage.y), iImage.y);
+  bool aImage = n >= 0.0;
+  vec4 F = vec4(0.0, 0.0, 1.0, 1.0), A = vec4(0.5, 1.0, 1.0, 0.0);
+  if (aImage) cadre(n, F, A);
+  vec2 taille = F.zw * A.z * iForme.x;          // en cases
+  bool forme = genre == ${GENRE.lueur} || genre == ${GENRE.ecusson} || genre == ${GENRE.carre} || genre == ${GENRE.anneau} || genre == ${GENRE.fanion};
+  if (forme) taille = vec2(iForme.x);
+  float mini = mix(iForme.y, iForme.z, smoothstep(1.4, 6.0, z));
+  float k = max(1.0, mini / (taille.x * z));    // agrandissement pour rester lisible
+  vec2 s = taille * z * k;                      // px CSS
+  float image = 1.0;
+  if (genre == ${GENRE.batiment}) {
+    image = smoothstep(8.0, 12.0, s.x);
+    if (image < 1.0) alpha *= smoothstep(1.6, 3.2, z);
+  } else if (genre == ${GENRE.lieu} || genre == ${GENRE.mobile}) image = smoothstep(11.0, 15.0, s.x);
+  else if (genre == ${GENRE.decor}) alpha *= smoothstep(13.0, 19.0, z);
+  if (!aImage) image = 0.0;
+  if (image <= 0.0 && !forme) s = vec2(genre == ${GENRE.batiment} ? max(0.8 * z, 1.8) : min(s.x, s.y));
+
+  // Centre du quadrilatère, en cases.
+  vec2 centre = iPosition;
+  if (!forme && genre != ${GENRE.mobile}) {
+    vec2 milieu = iPosition - vec2(0.0, 0.5);
+    vec2 natif = iPosition + (F.zw * 0.5 - A.xy) * A.z * iForme.x;
+    centre = aImage ? milieu + (natif - milieu) / k : milieu;
+    if (genre == ${GENRE.batiment}) centre = mix(milieu, centre, image);
   }
-  if (iImage.x < 0.0) image = 0.0;
-  float cellule = iImage.x;
-  if (iImage.y > 1.5) cellule += mod(floor(uTemps * 5.0 + iImage.w * iImage.y), iImage.y);
-  vInfo = vec4(cellule, image, genre, s * uDpr);
+  if (genre == ${GENRE.fumee}) {
+    // Volute qui monte, grossit et s'efface ; aucune mise à jour côté JavaScript.
+    float t = fract(uTemps * 0.22 + iImage.w);
+    centre += vec2(0.16 * sin(t * 5.0 + iImage.w * 40.0) * t, -0.75 * t);
+    s *= 0.45 + 0.75 * t;
+    alpha *= smoothstep(0.0, 0.15, t) * (1.0 - t) * 0.8 * smoothstep(16.0, 24.0, z);
+    image = aImage ? 1.0 : 0.0;
+  }
+
+  vRect = vec4(F.xy, F.zw) / vec2(textureSize(uAtlas, 0)).xyxy;
+  vInfo = vec4(clamp(log2(F.z / (s.x * uDpr)), 0.0, LOD_MAX), image, float(genre), min(s.x, s.y) * uDpr);
   vCouleur = vec4(iCouleur.rgb, iImage.w);
   vAlpha = alpha;
+  vTaille = s * uDpr;
   vUv = aPosition + 0.5;
-  vec2 d = aPosition;
-  if (iForme.w != 0.0) {
+  vec2 d = aPosition * s;
+  if (genre == ${GENRE.decor}) { if (iForme.w > 0.5) d.x = -d.x; }
+  else if (iForme.w != 0.0) {
     float co = cos(iForme.w), si = sin(iForme.w);
     d = vec2(d.x * co - d.y * si, d.x * si + d.y * co);
   }
-  vec2 e = (iPosition - uCam.xy) * uCam.z + d * s * uDpr;
+  vec2 e = (centre - uCam.xy) * uCam.z + d * uDpr;
   gl_Position = (alpha < 0.004 || iForme.x <= 0.0)
     ? vec4(2.0, 2.0, 2.0, 1.0)
     : vec4(e.x / uVue.x * 2.0, -e.y / uVue.y * 2.0, 0.0, 1.0);
@@ -469,19 +554,20 @@ export const SPRITE_FRAGMENT = /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
 in vec2 vUv;
+flat in vec4 vRect;
 flat in vec4 vInfo;
 flat in vec4 vCouleur;
 flat in float vAlpha;
+flat in vec2 vTaille;
 out vec4 couleur;
 uniform sampler2D uAtlas;
 uniform float uTemps;
 uniform float uDpr;
-${COMMUN}
 void main() {
   float taille = vInfo.w;
   float genre = vInfo.z;
   vec2 d = vUv - 0.5;
-  float r = length(d) * taille;           // px réels depuis le centre
+  float r = length(d * vTaille);           // px réels depuis le centre
   float R = taille * 0.5;
   vec4 c;
   if (genre > 1.5 && genre < 2.5) {        // lueur additive qui respire
@@ -513,7 +599,7 @@ void main() {
     couleur = vec4(vCouleur.rgb, 1.0) * a * vAlpha;
     return;
   }
-  if (genre > 6.5) {                       // fanion aux couleurs du royaume, haut à droite du lieu
+  if (genre > 6.5 && genre < 7.5) {                       // fanion aux couleurs du royaume, haut à droite du lieu
     vec2 g = (vUv - vec2(0.80, 0.02)) * vec2(1.0, 1.0);
     float px1 = 1.0 / taille;
     float onde = 0.012 * sin(uTemps * 4.0 + g.x * 30.0 + vCouleur.a * 6.28);
@@ -525,7 +611,7 @@ void main() {
     return;
   }
   c = vec4(0.0);
-  if (vInfo.y > 0.0) c = lireAtlas(uAtlas, vInfo.x, vUv, clamp(log2(TUILE / taille), 0.0, LOD_MAX)) * vInfo.y;
+  if (vInfo.y > 0.0) c = textureLod(uAtlas, vRect.xy + vUv * vRect.zw, vInfo.x) * vInfo.y;
   if (vInfo.y < 1.0) {                     // point : disque cerné de sombre
     // Cerne sombre, abandonné sur les tout petits points (il les éteindrait).
     float cerne = min(1.3 * uDpr, max(0.0, taille - 3.5 * uDpr) * 0.25);

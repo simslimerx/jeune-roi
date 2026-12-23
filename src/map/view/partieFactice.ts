@@ -14,6 +14,8 @@ export interface PartieFactice {
   sim: GameSim;
   cases: number;
   batiments: number;
+  /** Déclenche un événement de simulation (essais). */
+  emettre<K extends keyof SimEvents>(ev: K, p: SimEvents[K]): void;
   /** Fait changer un carré de cases, comme un achat en lot. */
   acheter(x: number, y: number, rayon: number): void;
 }
@@ -145,7 +147,7 @@ export function creerPartieFactice(world: WorldData, art: ArtApi, cases = 100_00
     let t = Math.floor(alea() * ids.length);
     if (t === chateau) t = (t + 1) % ids.length;
     type[count] = t;
-    level[count] = 1 + Math.floor(alea() ** 2 * 3);
+    level[count] = 1 + Math.floor(alea() ** 2 * 5);
     tile[count] = i;
     buildingAt[i] = count++;
   }
@@ -172,6 +174,9 @@ export function creerPartieFactice(world: WorldData, art: ArtApi, cases = 100_00
     });
   }
 
+  // Une garnison mélangée sur le rempart d'essai.
+  const mur = Array.from({ length: count }, (_, i) => i).filter((i) => type[i] === tMur || type[i] === tTour || type[i] === tPorte);
+  const enceinte = { id: 0, tiles: Int32Array.from(mur, (i) => tile[i]!), slots: 200, defenders: [40, 20, 40, 0, 0, 0] };
   // Une troupe en marche sur la première route.
   const missions = villages.length
     ? [{ id: 0, state: 'sur-place', viaSea: false, travelSec: 1, remainingSec: 0, path: Int32Array.of(depart, depart + 3 * N + 8) }]
@@ -197,7 +202,7 @@ export function creerPartieFactice(world: WorldData, art: ArtApi, cases = 100_00
     state,
     data: {
       buildings: [
-        ...ids.map((id, t) => ({ id, type: t, wall: null })),
+        ...ids.map((id, t) => ({ id, type: t, wall: null, category: /forge|boulangerie|brasserie|fonderie|acierie|briqueterie|charbonniere/.test(id) ? 'transformation' : 'recolte' })),
         { id: 'rempart', type: tMur, wall: 'mur' }, { id: 'porte', type: tPorte, wall: 'porte' }, { id: 'tour-rempart', type: tTour, wall: 'tour' },
       ],
     },
@@ -208,6 +213,7 @@ export function creerPartieFactice(world: WorldData, art: ArtApi, cases = 100_00
       return () => { s.delete(fn); };
     },
     seaRoutes: () => routes,
+    enceintes: () => [enceinte],
     missions: () => missions,
   };
 
@@ -215,6 +221,7 @@ export function creerPartieFactice(world: WorldData, art: ArtApi, cases = 100_00
     sim: minimal as unknown as GameSim,
     cases: possedees.length,
     batiments: count,
+    emettre,
     acheter(x, y, rayon) {
       const x0 = Math.max(0, x - rayon), y0 = Math.max(0, y - rayon), x1 = Math.min(N - 1, x + rayon), y1 = Math.min(N - 1, y + rayon);
       const liste: number[] = [];

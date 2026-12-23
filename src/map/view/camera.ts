@@ -2,6 +2,8 @@
 import { MAP_SIZE, type Camera } from '../../contracts';
 
 export const ZOOM_MAX = 96;
+/** Freinage de l'inertie, par seconde. */
+const FREIN = 4.2;
 
 const borner = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 
@@ -124,8 +126,10 @@ export class CameraCarte {
     }
     if (this.vx !== 0 || this.vy !== 0) {
       const avant = this.version;
-      this.deplacer(this.vx * dt, this.vy * dt);
-      const f = Math.exp(-dt * 4.2);
+      // Intégrale exacte du freinage : le trajet total est le même à 60 comme à 5 images/s.
+      const f = Math.exp(-dt * FREIN);
+      const parcours = (1 - f) / FREIN;
+      this.deplacer(this.vx * parcours, this.vy * parcours);
       this.vx *= f;
       this.vy *= f;
       if (Math.hypot(this.vx, this.vy) < 12 || this.version === avant) this.vx = this.vy = 0;
