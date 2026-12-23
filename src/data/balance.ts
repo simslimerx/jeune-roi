@@ -141,25 +141,25 @@ export const EQUILIBRAGE: BalanceConfig = {
   // Murs : fort de tier 8, 15 800 PV ; capitale de tier 10, 56 800 (~40 s pour 20 engins).
   siteWallsTierPow: 0.8,
 
-  // Coût = base × tier ^ bribeTierPow, soit 4 à 5 fois l'or de formation de la plus
-  // petite armée qui gagne 9 fois sur 10 à armes égales (mesuré avec le moteur de
-  // bataille). Même puissance que siteGarrison : le rapport tient à tous les tiers.
-  //   camp     tier 3 :   6 500 (armée   1 400) ; tier 8 :  34 000 (armée   7 800)
-  //   fort     tier 3 :  31 000 (armée   7 700) ; tier 8 : 165 000 (armée  40 000)
-  //   capitale tier 5 : 231 000 (armée  62 000) ; tier 10 : 750 000 (armée 190 000)
-  bribeCost: { camp: 1000, fort: 4800, capitale: 15_000 },
-  bribeTierPow: 1.7,
+  // Coût = base × tier ^ bribeTierPow, soit 3 à 5 fois l'or de formation (trainCostMult
+  // compris) de la plus petite armée qui gagne 9 fois sur 10 à armes égales, mesuré
+  // avec le moteur de bataille. Plus aux tiers 1-2 des forts, où des armes en bois suffisent.
+  //   camp     tier 1 :     520 (armée  130) ; tier 5 :  34 000 (armée  6 800) ; tier 10 :   207 000 (armée  68 000)
+  //   fort     tier 3 :  47 000 (armée 12 000) ; tier 5 : 176 000 (armée 37 000) ; tier 10 : 1 070 000 (armée 355 000)
+  //   capitale tier 5 : 427 000 (armée 85 000) ; tier 10 : 2 590 000 (armée 786 000)
+  bribeCost: { camp: 520, fort: 2680, capitale: 6500 },
+  bribeTierPow: 2.6,
 
-  // Équipement et vivres réservés PAR 100 SOLDATS. Repère de force : le fer vaut 1.
+  // trainCostMult multiplie l'or de formation. Équipement et vivres réservés PAR 100 SOLDATS. Repère de force : le fer vaut 1.
   // 100 miliciens = 10 pains + 8 armes en bois : une boulangerie et un atelier.
   weaponTiers: [
-    { tier: 1, key: 'bois', upkeep: [{ res: Res.ArmesBois, perMin: 8 }], vivresPer100: 0, units: ['lancier', 'archer', 'eclaireur'], unlock: null, building: null, special: null, attaque: 0.85, pv: 0.9, armure: 0 },
-    { tier: 2, key: 'fer', upkeep: [{ res: Res.Armes, perMin: 8 }], vivresPer100: 5, units: null, unlock: 'armes:2', building: null, special: null, attaque: 1, pv: 1, armure: 0 },
-    { tier: 3, key: 'cuir', upkeep: [{ res: Res.Armes, perMin: 8 }, { res: Res.Cuir, perMin: 5 }], vivresPer100: 5, units: null, unlock: 'armes:3', building: null, special: null, attaque: 1.1, pv: 1.15, armure: 1 },
-    { tier: 4, key: 'acier', upkeep: [{ res: Res.Armes, perMin: 8 }, { res: Res.Acier, perMin: 6 }], vivresPer100: 6, units: null, unlock: 'armes:4', building: null, special: null, attaque: 1.25, pv: 1.25, armure: 2 },
-    { tier: 5, key: 'argent', upkeep: [{ res: Res.Armes, perMin: 8 }, { res: Res.Argent, perMin: 5 }], vivresPer100: 6, units: null, unlock: 'armes:5', building: null, special: null, attaque: 1.45, pv: 1.4, armure: 3 },
-    { tier: 6, key: 'damas', upkeep: [{ res: Res.Armes, perMin: 8 }, { res: Res.Damas, perMin: 5 }], vivresPer100: 7, units: null, unlock: 'armes:6', building: null, special: null, attaque: 1.7, pv: 1.55, armure: 4 },
-    { tier: 7, key: 'celeste', upkeep: [{ res: Res.Armes, perMin: 8 }, { res: Res.Damas, perMin: 5 }, { res: Res.Celeste, perMin: 0.2 }], vivresPer100: 7, units: null, unlock: 'armes:7', building: 'forge-celeste', special: 'eclat-celeste', attaque: 2, pv: 1.75, armure: 5 },
+    { tier: 1, key: 'bois', trainCostMult: 1, upkeep: [{ res: Res.ArmesBois, perMin: 8 }], vivresPer100: 0, units: ['lancier', 'archer', 'eclaireur'], unlock: null, building: null, special: null, attaque: 0.85, pv: 0.9, armure: 0 },
+    { tier: 2, key: 'fer', trainCostMult: 1.5, upkeep: [{ res: Res.Armes, perMin: 8 }], vivresPer100: 5, units: null, unlock: 'armes:2', building: null, special: null, attaque: 1, pv: 1, armure: 0 },
+    { tier: 3, key: 'cuir', trainCostMult: 2, upkeep: [{ res: Res.Armes, perMin: 8 }, { res: Res.Cuir, perMin: 5 }], vivresPer100: 5, units: null, unlock: 'armes:3', building: null, special: null, attaque: 1.1, pv: 1.15, armure: 1 },
+    { tier: 4, key: 'acier', trainCostMult: 3, upkeep: [{ res: Res.Armes, perMin: 8 }, { res: Res.Acier, perMin: 6 }], vivresPer100: 6, units: null, unlock: 'armes:4', building: null, special: null, attaque: 1.25, pv: 1.25, armure: 2 },
+    { tier: 5, key: 'argent', trainCostMult: 4.5, upkeep: [{ res: Res.Armes, perMin: 8 }, { res: Res.Argent, perMin: 5 }], vivresPer100: 6, units: null, unlock: 'armes:5', building: null, special: null, attaque: 1.45, pv: 1.4, armure: 3 },
+    { tier: 6, key: 'damas', trainCostMult: 6, upkeep: [{ res: Res.Armes, perMin: 8 }, { res: Res.Damas, perMin: 5 }], vivresPer100: 7, units: null, unlock: 'armes:6', building: null, special: null, attaque: 1.7, pv: 1.55, armure: 4 },
+    { tier: 7, key: 'celeste', trainCostMult: 8, upkeep: [{ res: Res.Armes, perMin: 8 }, { res: Res.Damas, perMin: 5 }, { res: Res.Celeste, perMin: 0.2 }], vivresPer100: 7, units: null, unlock: 'armes:7', building: 'forge-celeste', special: 'eclat-celeste', attaque: 2, pv: 1.75, armure: 5 },
   ],
 
   flowBonuses: [
@@ -178,8 +178,8 @@ export const EQUILIBRAGE: BalanceConfig = {
   lighthouseCapacityBonus: 0.25,
   routesPerPortLevel: 2,
 
-  // Toujours moins que bribeCost au même tier, même avec les rabais : payer ne doit jamais rapporter.
-  lootGold: { camp: 200, fort: 1200, capitale: 7000 },
+  // Toujours moins que bribeCost au même tier ; dès le tier 3, même avec tous les rabais et bonus de butin.
+  lootGold: { camp: 400, fort: 2000, capitale: 6000 },
 
   // Index 0 = palissade, 1 = mur de pierre, 2 = muraille.
   wallSlotsLevelMult: [1, 1.5, 2],

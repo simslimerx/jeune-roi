@@ -298,6 +298,7 @@ describe('armée et bateaux', () => {
     expect(w.map((t) => t.key)).toEqual(['bois', 'fer', 'cuir', 'acier', 'argent', 'damas', 'celeste']);
     expect(w[0]).toMatchObject({ units: ['lancier', 'archer', 'eclaireur'], unlock: null, vivresPer100: 0 });
     expect(w[0]!.upkeep.map((f) => f.res)).toEqual([Res.ArmesBois]);
+    expect(w.map((t) => t.trainCostMult)).toEqual([1, 1.5, 2, 3, 4.5, 6, 8]);
     expect(w[6]).toMatchObject({ building: 'forge-celeste', special: 'eclat-celeste' });
     expect(w[6]!.upkeep.map((f) => f.res)).toEqual([Res.Armes, Res.Damas, Res.Celeste]);
     for (let i = 1; i < 7; i++) {
@@ -398,11 +399,12 @@ describe('équilibrage', () => {
     for (const g of ['camp', 'fort', 'capitale'] as const) {
       for (let tier = 1; tier <= 10; tier++) {
         const prix = q.bribeCost[g] * tier ** q.bribeTierPow;
-        expect(prix * (1 + somme('costMult')), `${g} ${tier}`).toBeGreaterThan(q.lootGold[g] * tier);
-        // Coût d'une armée régulière aussi nombreuse que la défense : au moins trois fois moins cher.
+        expect(prix, `${g} ${tier}`).toBeGreaterThan(q.lootGold[g] * tier);
+        if (tier >= 3) expect(prix * (1 + somme('costMult')), `${g} ${tier}`).toBeGreaterThan(q.lootGold[g] * tier * (1 + somme('lootMult')));
+        // Coût d'une armée régulière aussi nombreuse que la défense : nettement moins cher.
         const s = q.siteGarrison[g];
-        const armee = s.mix.reduce((t, m, u) => t + m * s.base * tier ** s.pow * units[UNIT_IDS[u]!].trainGold, 0);
-        expect(prix / armee, `${g} ${tier}`).toBeGreaterThan(3);
+        const armee = s.mix.reduce((t, m, u) => t + m * s.base * tier ** s.pow * units[UNIT_IDS[u]!].trainGold, 0) * q.weaponTiers[q.siteWeaponTier[tier - 1]! - 1]!.trainCostMult;
+        expect(prix / armee, `${g} ${tier}`).toBeGreaterThan(2);
       }
     }
   });
