@@ -107,6 +107,17 @@ Déblocage étalé sur les 7 rangs (proposition, à affiner par la Conception) :
 - Au moins 130 améliorations en 5 branches (agriculture, industrie, commerce, autorité, armée), achetées en or, effet immédiat. Privilégier celles qui changent la façon de jouer : pinceau plus grand, achat automatique d'une zone, niveaux de bâtiment, 3e et 4e case d'entrepôt, bateaux, niveaux d'armes, unités, ordres.
 - Objectifs courts : les 3 prochains toujours visibles, récompense en or.
 
+## 7 bis. Après la victoire : les Ères
+
+- Au couronnement, le joueur garde tout et choisit **Continuer à régner** ou **Nouvelle partie**.
+- Tant qu'il reste des terres libres, de nouveaux rivaux peuvent apparaître par vagues, les **Ères** : seigneurs rebelles, envahisseurs venus de la mer, royaumes lointains. Chaque Ère a une annonce et un court récit, ajoute 1 à 5 capitales (avec quelques forts et camps) selon la place, sans jamais dépasser **20 capitales rivales actives**.
+- Placement (`EraSpawner`, dans `src/map/gen`) : jamais sur une case possédée ni collé au royaume, zones gardées sans chevauchement, toujours atteignable par terre ou par mer.
+- Les rivaux ne reprennent jamais de territoire ; seuls les raids légers s'appliquent.
+- Chaque Ère est plus difficile (tier, niveau d'armes ennemi) et donne une **récompense durable** quand toutes ses capitales sont soumises : titre, relique ou bonus de royaume.
+- Modes : `manuel` (le joueur déclenche l'Ère suivante quand il est prêt), `auto` (elle arrive seule un moment après la précédente), `paix` (désactivées, on bâtit tranquille).
+- **Souverain du monde** : quand toute la terre conquérable (tout sauf la Mer) est possédée, victoire ultime avec un bilan de la partie (`GameSummary`). On peut encore continuer.
+- Les lieux ajoutés sont inscrits dans `world.sites` en cours de partie (événement `sitesAdded`) et enregistrés dans la sauvegarde. Construit à l'étape 5.
+
 ## 8. Navigation
 
 - Bâtiments maritimes, posés sur une case de terre possédée touchant une eau **navigable** (Mer, Lac, Fleuve) :

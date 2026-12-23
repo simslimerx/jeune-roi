@@ -265,4 +265,15 @@ Ajouter aussi la graine de la carte (aléatoire ou saisie) et 3 préréglages ra
 
 Conséquences : le couronnement a lieu quand toutes les capitales choisies sont soumises, et non plus 8 fixes; le générateur respecte ces nombres, répartit bien les lieux et garantit que chaque capitale est atteignable, même avec 20; l'économie reste jouable avec peu de villages; les réglages sont enregistrés dans la sauvegarde avec la graine et ne changent plus en cours de partie. Avec une seule capitale, la règle d'une capitale sur une île ne s'applique pas. Paramètres dans le générateur dès l'étape 1, écran à l'étape 2, tests des valeurs minimales et maximales.
 
+## Ajout 7 : la partie continue après la victoire (les Ères)
+
+1. Après le couronnement, le joueur garde tout son royaume et choisit Continuer à régner ou Nouvelle partie.
+2. Tant qu'il reste des terres non conquises, de nouveaux rivaux peuvent apparaître dans ces zones libres : seigneurs rebelles, envahisseurs venus de la mer, royaumes lointains. Ils arrivent par vagues appelées Ères, avec une annonce et un court récit. Chaque Ère ajoute de 1 à 5 nouvelles capitales selon la place libre, sans dépasser 20 capitales rivales actives en même temps.
+3. Ils n'apparaissent jamais sur une case possédée ni collés au royaume, et doivent toujours être atteignables, par terre ou par mer. Ils ne reprennent jamais de territoire au joueur; seuls les raids légers déjà prévus s'appliquent.
+4. Chaque Ère est plus difficile et donne une récompense durable : titre, relique ou bonus de royaume.
+5. Le joueur déclenche l'Ère suivante quand il est prêt, avec une option pour les faire apparaître automatiquement et une autre pour les désactiver et bâtir en paix.
+6. Quand toute la terre conquérable est possédée, une victoire ultime a lieu, Souverain du monde, avec un bilan de la partie, et on peut encore continuer à améliorer son royaume.
+
+L'ajout de lieux en cours de partie est prévu dans les contrats et la sauvegarde dès maintenant ; cette partie se construit à l'étape 5, après le couronnement.
+
 **Conséquences sur le mandat initial** : partout où il est écrit « 20 ressources », lire « 31 ressources » ; les armes ont 6 niveaux. Le critère de fin devient : « les 31 ressources, les recettes, les améliorations, la navigation et les niveaux d'armes fonctionnent et servent à quelque chose » (le niveau 6 reste facultatif pour finir). Le robot doit aussi coloniser au moins une île et soumettre la capitale insulaire.

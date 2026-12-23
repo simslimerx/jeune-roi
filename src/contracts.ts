@@ -88,7 +88,9 @@ export interface Site {
   tier: number;
   /** Vrai si le lieu est sur une île (landmass >= 2). */
   island: boolean;
-  /** Royaume rival auquel le lieu appartient (0..capitals-1) ou -1. Les capitales ont realm = leur rang. */
+  /** Ère d'apparition : 0 = présent dès la génération ; 1+ = ajouté par une Ère. Champ facultatif (absent = 0). */
+  era?: number;
+  /** Royaume rival auquel le lieu appartient (0..capitals-1, puis numéros suivants pour les rivaux des Ères) ou -1. Couleur et nom : realm modulo 20. */
   realm: number;
   /** Legende : index 0..19 du récit. Cratere : index 0..7 du récit de cratère. Sinon -1. */
   legendId: number;
@@ -167,7 +169,30 @@ export interface MapGenApi {
   generateWorld(config: WorldConfig, onProgress?: (p: GenProgress) => void): WorldData;
   /** Lance la génération dans un Web Worker. */
   generateWorldAsync(config: WorldConfig, onProgress?: (p: GenProgress) => void): Promise<WorldData>;
+  /** Voir EraSpawner. */
+  spawnEra: EraSpawner;
 }
+
+/** Nombre maximal de lieux ajoutés en cours de partie (Ères) : les tableaux par lieu de GameState ont cette marge. */
+export const MAX_ADDED_SITES = 400;
+
+/**
+ * Choisit où placer les nouveaux rivaux d'une Ère (après le couronnement).
+ * Fonction pure et déterministe (graine = world.seed + era) : ne modifie rien,
+ * retourne les nouveaux lieux (capitales, avec quelques forts et camps autour),
+ * `id` déjà numérotés à la suite de world.sites.
+ * Règles : jamais sur une case possédée ni à moins de `minGap` cases d'une case
+ * possédée ; zones gardées sans chevauchement avec les zones existantes ; chaque
+ * capitale atteignable par terre ou par mer ; `capitals` peut être réduit (même
+ * à 0) faute de place. Le moteur (src/sim) inscrit ensuite ces lieux dans
+ * world.sites, world.siteAt et world.guardOf, et les enregistre dans la sauvegarde.
+ */
+export type EraSpawner = (
+  world: WorldData,
+  tileFlags: Uint8Array,
+  era: number,
+  capitals: number,
+) => Site[];
 
 // ───────────────────────── État des cases ─────────────────────────
 
@@ -632,6 +657,42 @@ export interface ObjectiveDef {
   rewardGold: number;
 }
 
+export interface EraDef {
+  key: string; // 'rebelles', 'envahisseurs', 'royaumes-lointains'...
+  /** Origine des rivaux : oriente le placement (côtes pour 'mer') et le récit. */
+  origin: 'rebelles' | 'mer' | 'lointains';
+  /** Capitales souhaitées (1..5) ; réduit selon la place libre et le plafond de 20 actives. */
+  capitals: number;
+  /** Ajouté au tier des lieux de l'Ère (difficulté croissante). */
+  tierBonus: number;
+  /** Niveau d'armes des ennemis. */
+  enemyWeaponTier: WeaponTier;
+  /** Récompense durable quand toutes les capitales de l'Ère sont soumises. */
+  reward: { kind: 'titre' | 'relique' | 'bonus'; effects: Effect[] };
+}
+
+export type EraMode = 'manuel' | 'auto' | 'paix';
+
+/** Bilan de la partie, pour l'écran « Souverain du monde » (et le couronnement). */
+export interface GameSummary {
+  gameTime: number;
+  realTime: number;
+  tiles: number;
+  buildings: number;
+  goldEarned: number;
+  goldSpent: number;
+  villages: number;
+  capitals: number;
+  battlesWon: number;
+  battlesLost: number;
+  sitesBribed: number;
+  recipes: number;
+  research: number;
+  islands: number;
+  eras: number;
+  cheated: boolean;
+}
+
 /** Tout ce que src/data/ exporte (via src/data/index.ts : `export const DATA: GameData`). */
 export interface GameData {
   resources: ResourceDef[]; // index = Res
@@ -646,6 +707,11 @@ export interface GameData {
   objectives: ObjectiveDef[];
   /** Effet permanent de chaque lieu légendaire (index = legendId, 20 entrées). */
   legendEffects: Effect[][];
+  /**
+   * Ères d'après le couronnement (au moins 8 ; au-delà, la dernière se répète en
+   * plus difficile). Les textes (annonce, récit, nom de la récompense) sont dans textes.fr.ts.
+   */
+  eras: EraDef[];
 }
 
 // ─────────────────────── Simulation (src/sim) ───────────────────────
@@ -772,6 +838,12 @@ export interface SimEvents {
   craterFound: { siteId: number; legendId: number };
   weaponTierChanged: { tier: WeaponTier };
   coronation: {};
+  /** Des lieux ont été ajoutés à world.sites (Ère) : le rendu doit les prendre en compte. */
+  sitesAdded: { siteIds: number[] };
+  eraStarted: { era: number; def: EraDef; siteIds: number[] };
+  eraCompleted: { era: number; def: EraDef };
+  /** Toute la terre conquérable est possédée : « Souverain du monde ». */
+  worldVictory: {};
   cheatEnabled: {};
 }
 
@@ -787,8 +859,10 @@ export interface GameState {
   /** Autorité 0..100 par case. */
   readonly authority: Uint8Array;
   readonly buildings: BuildingStore;
-  readonly siteState: Uint8Array; // SiteState par lieu
-  readonly villageLevel: Uint8Array; // 0 (pas un village/pas rallié) puis 1..5
+  /** SiteState par lieu. Longueur = lieux d'origine + MAX_ADDED_SITES (des lieux s'ajoutent avec les Ères). */
+  readonly siteState: Uint8Array;
+  /** 0 (pas un village/pas rallié) puis 1..5. Même longueur que siteState. */
+  readonly villageLevel: Uint8Array;
   gold: number;
   /** Secondes de temps de jeu (accéléré par la triche). */
   gameTime: number;
@@ -798,8 +872,16 @@ export interface GameState {
   ownedCount: number;
   authorityScore: number;
   capitalsSubdued: number;
-  /** Nombre de capitales de cette partie (= world.config.capitals). Couronnement quand capitalsSubdued l'atteint. */
+  /** Capitales d'origine (= world.config.capitals). Couronnement quand capitalsSubdued (capitales d'origine soumises) l'atteint. */
   capitalsTotal: number;
+  /** Ère en cours (0 avant la première). */
+  era: number;
+  eraMode: EraMode;
+  /** Capitales rivales actives (non soumises), toutes Ères confondues : jamais plus de 20. */
+  activeCapitals: number;
+  /** Cases conquérables (tout sauf Mer) et victoire ultime. */
+  conquerableCount: number;
+  worldVictory: boolean;
   crowned: boolean;
   readonly cheat: CheatState;
 }
@@ -923,6 +1005,13 @@ export interface GameSim {
   applyBattleResult(setup: BattleSetup, result: BattleResult): void;
   connectedVillages(): number;
 
+  // Ères (après le couronnement)
+  /** canStart : couronné, mode différent de 'paix', Ère précédente terminée ou non, place libre, moins de 20 capitales actives. */
+  eraStatus(): { era: number; mode: EraMode; canStart: boolean; nextCapitals: number; activeCapitals: number; remainingInEra: number };
+  startEra(): Result<{ era: number; siteIds: number[] }>;
+  setEraMode(mode: EraMode): void;
+  summary(): GameSummary;
+
   // Armée
   army(): ArmySlot[];
   armySize(): { groups: number; max: number; limitedBy: 'armes' | 'pain' | 'vivres' | 'max' | null };
@@ -950,7 +1039,11 @@ export interface GameSim {
 /** Fourni par src/sim/. Les réglages du monde sont dans la sauvegarde : on régénère le monde puis on applique. */
 export interface SimApi {
   SAVE_VERSION: number;
-  createGame(world: WorldData, data: GameData, save?: SaveData): GameSim;
+  /**
+   * `spawnEra` vient de src/map/gen (injecté par l'appli, car sim n'importe pas map).
+   * Au chargement, les lieux des Ères enregistrés dans la sauvegarde sont réinscrits dans world.
+   */
+  createGame(world: WorldData, data: GameData, save?: SaveData, deps?: { spawnEra?: EraSpawner }): GameSim;
   /** Convertit une sauvegarde ancienne vers la version courante. */
   migrateSave(save: SaveData): SaveData;
   /** Lit les réglages du monde sans créer la partie (une sauvegarde ancienne sans réglages donne les valeurs par défaut avec sa graine). */
