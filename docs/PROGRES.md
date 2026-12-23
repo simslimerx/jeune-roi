@@ -56,3 +56,7 @@ Branche de travail : `claude/wonderful-wozniak-kkotpj`, fusionnée dans `main` �
 - **Ordre de livraison** (choix du commanditaire) : d'abord le beau (toutes les images et le catalogue publiés et validés), ensuite le jouable dans l'ordre prévu. La carte et la simulation avancent en parallèle sans attendre.
 - **Durée visée** d'une partie complète : 15 à 25 heures à vitesse normale, réglages par défaut.
 - **Héros** : le joueur choisit seulement le nom de son roi et de son royaume à l'écran de nouvelle partie (nom proposé par défaut).
+
+## Publications
+
+- **v0.1.0** (commit 05b62fc) : visionneuse de carte (générateur + rendu, test de charge `?perf`), catalogue (`catalogue.html`, 117 images sur 348), planche de style peinte (`planche.html`). Vérifié sur copie propre (tsc, build, 83 tests) et sur le site en ligne (3 pages, aucune erreur de console en profil téléphone). Performance sur vrai téléphone : à mesurer par le commanditaire.
