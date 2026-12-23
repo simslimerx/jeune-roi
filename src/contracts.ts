@@ -302,7 +302,7 @@ export interface RankDef {
   needVillages: number; // villages reliés
   /** Part des capitales de la partie à avoir soumises (0..1, arrondie vers le haut) : s'adapte au nombre choisi. */
   needCapitalShare: number;
-  /** Effets permanents accordés en atteignant le rang. */
+  /** Effets permanents accordés en atteignant le rang. Ceux du rang 0 s'appliquent dès la création de la partie. */
   effects: Effect[];
 }
 
@@ -360,6 +360,8 @@ export type Effect =
   | { kind: 'raidDamage'; value: number } // négatif = baisse de production moindre
   | { kind: 'warehouseSlots'; value: number } // cases de ressource en plus (max 4)
   | { kind: 'warehouseRadius'; value: number }
+  | { kind: 'wallSlots'; value: number } // mult des places de troupes des remparts
+  | { kind: 'wallHp'; value: number } // mult des PV des remparts en bataille
   | { kind: 'buildingMaxLevel'; value: number } // niveaux en plus
   | { kind: 'goldFlat'; value: number } // or par minute
   | { kind: 'shipCapacity'; value: number } // mult de capacité des routes maritimes
@@ -392,7 +394,9 @@ export interface BuildingDef {
   cost: number;
   levelCostMult: number;
   maxLevel: number;
-  /** Chaque exemplaire déjà bâti augmente le coût : cost × (1 + countCostStep × n). Garder petit (linéaire, jamais exponentiel). */
+  /** Vrai : l'effet 'buildingMaxLevel' ne s'applique pas (château, camp, remparts, Forge céleste...). */
+  fixedMaxLevel: boolean;
+  /** Ne vaut que pour la construction, pas pour les améliorations de niveau. Chaque exemplaire déjà bâti augmente le coût : cost × (1 + countCostStep × n). Garder petit (linéaire, jamais exponentiel). */
   countCostStep: number;
   /** Terrains où l'on peut bâtir. */
   terrains: Terrain[];
@@ -445,7 +449,9 @@ export interface BuildingDef {
   /** Places de troupes (en UnitDef.size ; ex. 5 par segment, 20 par tour) au niveau 1 ; × wallSlotsLevelMult[niveau]. */
   garrisonSlots: number;
   /**
-   * Si défini, remplace cost/consumes niveau par niveau (index 0 = niveau 1).
+   * Si défini, remplace cost/consumes niveau par niveau (index 0 = niveau 1) :
+   * `cost` est le prix du PASSAGE depuis le niveau précédent (une pose directe au
+   * niveau 3 coûte la somme des trois) ; `consumes` REMPLACE celui du niveau précédent.
    * Sert aux remparts : planches, puis pierre, puis pierre + briques + fer.
    * `unlock` : clé d'Effect unlock exigée pour ce niveau (ex. 'f:mur-pierre'), ou null.
    */
@@ -880,6 +886,12 @@ export const enum SiteState {
 
 export interface BalanceConfig {
   startGold: number;
+  /** Taille de base du pinceau d'achat (côté en cases) ; + effets brushSize. */
+  brushBase: number;
+  /** Niveau d'armes des défenseurs selon le tier du lieu (index 0 = tier 1, 10 entrées) ; les Ères utilisent EraDef.enemyWeaponTier. */
+  siteWeaponTier: WeaponTier[];
+  /** Les murs d'un lieu = siteGarrison.<type>.walls × tier ^ siteWallsTierPow. */
+  siteWallsTierPow: number;
   /** Rayon du carré de cases possédées au départ (1 => 3×3). */
   startRadius: number;
   /** Prix de base d'une case par terrain (index Terrain). Mer : Infinity. */
@@ -936,6 +948,7 @@ export interface BalanceConfig {
     campsBase: number;
     campsSqrtDiv: number;
   };
+  /** Pour les camps et le château, ces tables REMPLACENT authorityScore × niveau et guardRadius du BuildingDef (authorityRadius reste celui du BuildingDef). */
   /** Camps et château par niveau (index 0 = niveau 1 ; 3 niveaux) : garnisons, places par garnison, rayon protégé, score d'Autorité, PV des murs en défense. */
   campLevels: { garrisons: number; capacity: number; protectRadius: number; authority: number; walls: number }[];
   castleLevels: { garrisons: number; capacity: number; protectRadius: number; authority: number; walls: number }[];
@@ -1038,7 +1051,10 @@ export interface ObjectiveDef {
     | { kind: 'heroLevel'; level: number }
     | { kind: 'roads'; count: number }
     | { kind: 'linked'; count: number } // bâtiments reliés au réseau
-    | { kind: 'upgrade'; count: number };
+    | { kind: 'upgrade'; count: number }
+    | { kind: 'enceinte'; closed: number }; // enceintes fermées
+  // Le moteur borne les cibles à ce que la carte permet et saute un objectif impossible
+  // (camps à 0, plus de capitales qu'il n'y en a) : aucune des 3 places affichées ne reste bloquée.
   rewardGold: number;
 }
 

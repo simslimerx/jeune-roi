@@ -1,0 +1,175 @@
+/**
+ * Équilibrage général.
+ *
+ * COURBE PRÉVUE (vitesse x1, réglages par défaut, joueur humain actif)
+ *
+ *   temps    revenu (or/min)   prix moyen d'une case   cases possédées   rang
+ *   0 min           60                  12                      9        Hameau
+ *   10 min         160                  12                     50        Village
+ *   1 h          1 400                  15                    800        Village ou Bourg
+ *   5 h         27 000                  52                 13 000        Duché
+ *   15 h     1 000 000                 330                230 000        Couronne
+ *
+ * D'où viennent ces chiffres : un petit modèle glouton hors dépôt (sans
+ * géographie ni armée, voisinage moyen +20 %, aucun temps perdu à cliquer) donne
+ * 157 à 10 min, 1 530 à 1 h, 111 000 à 5 h, 5 400 000 à 15 h. Un joueur humain
+ * est supposé avancer à ~60 % de ce rythme après la première heure : c'est une
+ * HYPOTHÈSE, à confirmer avec le robot joueur sur la vraie simulation. Dans ce
+ * modèle, le plafond de cases de la Population n'est jamais atteint, avec 400
+ * comme avec 50 villages.
+ *
+ * Leviers, si la partie va trop vite ou trop lentement :
+ *   - countCostStep et levelCostMult des commerces (levier principal) ;
+ *   - tileDistScale (prix des cases lointaines) ;
+ *   - villageGold et villageGrowSec (~1/4 du revenu en fin de partie).
+ *
+ * Prix d'une case : base × (1 + (dist / 38)^1,7) × (1 − rabais d'Autorité).
+ *   Plaine (base 10) : 14 à 22 cases du château, 26 à 50, 62 à 100, 178 à 200, 345 à 300.
+ */
+import { Res } from '../contracts';
+import type { BalanceConfig } from '../contracts';
+
+export const EQUILIBRAGE: BalanceConfig = {
+  startGold: 250,
+  startRadius: 1,
+
+  //              Mer       Côte Lac Riv. Plaine Prairie Forêt Colline Mont. Marais Fleuve
+  tileBasePrice: [Infinity, 13, 16, 14, 10, 10, 12, 15, 22, 18, 24],
+  tileDistScale: 38,
+  tileDistPow: 1.7,
+  authorityMaxDiscount: 0.5,
+  villageTileMult: 3,
+  depositTileMult: 2.5,
+  // Débits LIBRES exigés, jamais consommés. Chaque palier demande une chaîne
+  // déjà connue au rang où l'on arrive à cette distance.
+  regionGates: [
+    { minDist: 45, needs: [{ res: Res.Planches, perMin: 20 }] },
+    { minDist: 85, needs: [{ res: Res.Planches, perMin: 40 }, { res: Res.Pain, perMin: 30 }] },
+    { minDist: 130, needs: [{ res: Res.Briques, perMin: 50 }, { res: Res.Outils, perMin: 25 }] },
+    { minDist: 180, needs: [{ res: Res.Vivres, perMin: 60 }, { res: Res.Etoffe, perMin: 50 }] },
+    { minDist: 235, needs: [{ res: Res.Acier, perMin: 50 }, { res: Res.Chevaux, perMin: 30 }] },
+    { minDist: 290, needs: [{ res: Res.Acier, perMin: 100 }, { res: Res.Vin, perMin: 60 }] },
+  ],
+  tileTaxPerMin: [0, 0.16, 0.12, 0.1, 0.2, 0.2, 0.16, 0.14, 0.1, 0.06, 0.16],
+  fogRadius: 7,
+
+  //          Mer Côte Lac Riv. Plaine Prairie Forêt Colline Mont. Marais Fleuve
+  roadCost: [Infinity, 12, 90, 50, 10, 10, 14, 20, 45, 30, 160],
+  roadGoldPerMinPerTile: 0.15,
+  roadLevels: [
+    { key: 'chemin', costMult: 1, prodBonus: 0.1, marchBonus: 0.25, goldMult: 1, unlock: null },
+    { key: 'pierre', costMult: 4, prodBonus: 0.2, marchBonus: 0.6, goldMult: 2, unlock: 'f:route-pierre' },
+    { key: 'royale', costMult: 15, prodBonus: 0.35, marchBonus: 1, goldMult: 4, unlock: 'f:voie-royale' },
+  ],
+
+  villageGold: [20, 60, 150, 350, 800],
+  villageGrowSec: [900, 3600, 9000, 18_000],
+
+  demolishRefund: 0.6,
+
+  // 6/min par case : reste à la portée du fer céleste (un extracteur de niveau 3 en donne 6).
+  warehouseFlowPerSlot: 6,
+  warehouseRadius: 10,
+  warehouseGenericEffect: { kind: 'prodMult', target: '*', value: 0.04 },
+
+  // Formules de départ du commanditaire. Le tableau des niveaux va jusqu'à 7 :
+  // 3 de base + 4 par la recherche. Repères sans effet : P = 100 donne 1 200
+  // cases, 300 soldats, 4 camps ; P = 50 000 donne 400 400 cases. Dans la première
+  // heure (~50 bâtiments, P ~ 550) : 4 800 cases permises pour ~800 possédées.
+  population: {
+    populationLevelMult: [1, 1.6, 2.3, 3, 3.8, 4.6, 5.5],
+    varietyPerType: 0.004,
+    varietyMax: 0.25,
+    tilesBase: 400,
+    tilesPerPop: 8,
+    soldiersBase: 100,
+    soldiersPerPop: 2,
+    campsBase: 1,
+    campsSqrtDiv: 3,
+  },
+  // Campement, camp fortifié, forteresse. `authority` REMPLACE BuildingDef.authorityScore × niveau.
+  campLevels: [
+    { garrisons: 1, capacity: 100, protectRadius: 10, authority: 10, walls: 1500 },
+    { garrisons: 1, capacity: 220, protectRadius: 16, authority: 30, walls: 5000 },
+    { garrisons: 3, capacity: 300, protectRadius: 24, authority: 120, walls: 14_000 },
+  ],
+  castleLevels: [
+    { garrisons: 1, capacity: 100, protectRadius: 12, authority: 20, walls: 3000 },
+    { garrisons: 1, capacity: 300, protectRadius: 20, authority: 60, walls: 8000 },
+    { garrisons: 3, capacity: 400, protectRadius: 30, authority: 250, walls: 20_000 },
+  ],
+  armyMinEfficiency: 0.5,
+  woundedShare: { victoire: 0.6, defaite: 0.4 },
+  infirmaryBeds: 50,
+  infirmaryHealPerMin: 8,
+  baseHealPerMin: 2,
+  seaSpeed: 30,
+  pillageShare: 0.3,
+  pillageRegenSec: 1800,
+  trainBatchMax: 200,
+  heroXpBase: 100,
+  heroXpPow: 1.6,
+  heroPerLevel: [{ kind: 'unitStat', unit: '*', stat: 'attaque', value: 0.02 }, { kind: 'unitStat', unit: '*', stat: 'pv', value: 0.02 }],
+  heroWoundSec: 600,
+  heroItemChance: { camp: 0.15, fort: 0.45, capitale: 1 },
+  // mix : lancier, épéiste, archer, éclaireur, cavalier, siège.
+  //   camp     tier 1 : 14 soldats (30 miliciens suffisent) ; tier 3 : 90 ; tier 6 : 295
+  //   fort     tier 3 : 260 ; tier 8 : 1 370
+  //   capitale tier 5 : 1 540 ; tier 8 : 3 430 ; tier 10 : 5 010
+  siteGarrison: {
+    camp: { base: 14, pow: 1.7, mix: [0.55, 0.1, 0.35, 0, 0, 0], walls: 0 },
+    fort: { base: 40, pow: 1.7, mix: [0.35, 0.25, 0.3, 0, 0.1, 0], walls: 3000 },
+    capitale: { base: 100, pow: 1.7, mix: [0.3, 0.28, 0.25, 0.02, 0.13, 0.02], walls: 9000 },
+    raid: { base: 8, pow: 1.5, mix: [0.4, 0.1, 0.2, 0, 0.3, 0], walls: 0 },
+  },
+
+  // Coût = base × tier ^ bribeTierPow. Capitale de tier 7 : environ 2,5 millions.
+  bribeCost: { camp: 2500, fort: 15_000, capitale: 50_000 },
+  bribeTierPow: 2,
+
+  // Équipement et vivres réservés PAR 100 SOLDATS. Repère de force : le fer vaut 1.
+  // 100 miliciens = 10 pains + 8 armes en bois : une boulangerie et un atelier.
+  weaponTiers: [
+    { tier: 1, key: 'bois', upkeep: [{ res: Res.ArmesBois, perMin: 8 }], vivresPer100: 0, units: ['lancier', 'archer', 'eclaireur'], unlock: null, building: null, special: null, attaque: 0.85, pv: 0.9, armure: 0 },
+    { tier: 2, key: 'fer', upkeep: [{ res: Res.Armes, perMin: 8 }], vivresPer100: 5, units: null, unlock: 'armes:2', building: null, special: null, attaque: 1, pv: 1, armure: 0 },
+    { tier: 3, key: 'cuir', upkeep: [{ res: Res.Armes, perMin: 8 }, { res: Res.Cuir, perMin: 5 }], vivresPer100: 5, units: null, unlock: 'armes:3', building: null, special: null, attaque: 1.1, pv: 1.15, armure: 1 },
+    { tier: 4, key: 'acier', upkeep: [{ res: Res.Armes, perMin: 8 }, { res: Res.Acier, perMin: 6 }], vivresPer100: 6, units: null, unlock: 'armes:4', building: null, special: null, attaque: 1.25, pv: 1.25, armure: 2 },
+    { tier: 5, key: 'argent', upkeep: [{ res: Res.Armes, perMin: 8 }, { res: Res.Argent, perMin: 5 }], vivresPer100: 6, units: null, unlock: 'armes:5', building: null, special: null, attaque: 1.45, pv: 1.4, armure: 3 },
+    { tier: 6, key: 'damas', upkeep: [{ res: Res.Armes, perMin: 8 }, { res: Res.Damas, perMin: 5 }], vivresPer100: 7, units: null, unlock: 'armes:6', building: null, special: null, attaque: 1.7, pv: 1.55, armure: 4 },
+    { tier: 7, key: 'celeste', upkeep: [{ res: Res.Armes, perMin: 8 }, { res: Res.Damas, perMin: 5 }, { res: Res.Celeste, perMin: 0.2 }], vivresPer100: 7, units: null, unlock: 'armes:7', building: 'forge-celeste', special: 'eclat-celeste', attaque: 2, pv: 1.75, armure: 5 },
+  ],
+
+  flowBonuses: [
+    { res: Res.Bijoux, apply: 'or', perUnit: 150, max: 45_000 },
+    { res: Res.Bijoux, apply: 'autorite', perUnit: 5, max: 1500 },
+    { res: Res.Vin, apply: 'villes', perUnit: 0.004, max: 0.8 },
+    { res: Res.Chevaux, apply: 'routes', perUnit: 0.01, max: 1 },
+    { res: Res.ArmesBois, apply: 'garnison', perUnit: 0.01, max: 0.35 },
+  ],
+
+  treasureGold: 5000,
+
+  lighthouseRadius: 12,
+  lighthouseRangeBonus: 0.3,
+  lighthouseCapacityBonus: 0.25,
+  routesPerPortLevel: 2,
+
+  lootGold: { camp: 500, fort: 4000, capitale: 50_000 },
+
+  // Index 0 = palissade, 1 = mur de pierre, 2 = muraille.
+  wallSlotsLevelMult: [1, 1.5, 2],
+  wallProtectRadius: 6,
+  wallRaidReduction: [0.3, 0.5, 0.7],
+  wallAutoMinDefenders: 10,
+  wallAutoTier: [1, 3, 5],
+  wallAuthority: { chateau: [15, 50, 200], village: [4, 12, 40] },
+  // Repère : un groupe d'engins retire ~215 PV/s à un mur, un groupe de lanciers ~50.
+  wallBattle: { pv: [2000, 6000, 16_000], porteeArchers: [0.15, 0.25, 0.4], protection: [0.2, 0.35, 0.5] },
+
+  raidGraceSec: 3600,
+  raidMinIntervalSec: 900,
+  raidMaxIntervalSec: 1800,
+  raidMalus: 0.4,
+  raidRadius: 6,
+  raidDurationSec: 180,
+};
