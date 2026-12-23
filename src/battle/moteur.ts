@@ -21,6 +21,7 @@ export const LARGEUR = 36;
 export const PROFONDEUR = 56;
 /** Pas fixe du moteur. */
 export const DT = 0.25;
+const PAS_PAR_SECONDE = Math.round(1 / DT);
 export const CORPS_MAX = 6;
 /** Limite de temps : au-delà, l'attaquant a échoué. */
 export const DUREE_MAX = 600;
@@ -48,9 +49,9 @@ export const REGLAGES = {
   /** Soldats qui peuvent frapper un mur en même temps. */
   frontMur: 120,
   /** Du haut du mur, un tir porte mieux ; ceux qui sont derrière lapident les assaillants à cette part de leur force. */
-  tirDuMur: 1.3, jets: 0.6,
+  tirDuMur: 1.6, jets: 0.45,
   /** Un assaillant qui se bat dans la brèche est gêné par les gravats. */
-  gravats: 0.75, gravatsRayon: 6,
+  gravats: 0.6, gravatsRayon: 8,
   /** Part d'effectif sous laquelle une formation se disperse. */
   deroute: 0.2,
   chocParUnite: { lancier: 1.2, epeiste: 1.5, archer: 0.4, eclaireur: 0.8, cavalier: 3.2, siege: 0 } as Record<UnitId, number>,
@@ -169,6 +170,8 @@ export class Bataille {
 
   private readonly parCamp: [Formation[], Formation[]] = [[], []];
   private readonly rois: Formation[] = [];
+  /** Part du corps menée par le roi : son aura en dépend. */
+  private readonly partMenee: number[] = [];
   private readonly rng: Rng;
   private readonly fortune: [number, number];
   private pas = 0;
@@ -179,8 +182,11 @@ export class Bataille {
   private frappeursMur: [number, number] = [0, 0];
   private presse: Float64Array;
 
-  /** `dt` plus grand : même bataille, plus grossière et plus rapide (estimation). */
-  constructor(setup: BattleSetup, private readonly dt = DT) {
+  /**
+   * `reunir` : toutes les garnisons se battent en une seule armée (calcul automatique,
+   * estimation). Le résultat ne dépend alors que des effectifs par type, pas du découpage.
+   */
+  constructor(setup: BattleSetup, private readonly reunir = false) {
     this.setup = setup;
     this.rng = hasard(setup.seed);
     const f = REGLAGES.fortune;
@@ -246,7 +252,7 @@ export class Bataille {
   }
 
   /** Une bande du terrain par corps : mêlée devant, tireurs derrière, cavaliers sur l'aile, engins au fond. */
-  private placer(camp: 0 | 1, corps: number, rang: number, nb: number, troupes: { armee: number; t: Troops }[], effets: Effect[], recul: number): Formation[] {
+  private placer(camp: 0 | 1, corps: number, rang: number, nb: number, troupes: { armee: number; t: Troops }[], effetsDe: (u: number) => Effect[], recul: number): Formation[] {
     const sens = camp === 0 ? 1 : -1;
     const large = LARGEUR / nb;
     const cx = large * (rang + 0.5);
@@ -267,7 +273,7 @@ export class Bataille {
       if (!somme(i)) return;
       const parts = troupes.map((a) => ({ armee: a.armee, n: entier(a.t[i]) })).filter((p) => p.n > 0);
       const [dx, dy] = place[u];
-      sortie.push(this.creer(camp, corps, u, parts, effets, borner(cx + dx, u === 'cavalier' ? 4 : 3, LARGEUR - (u === 'cavalier' ? 4 : 3)), borner(base + sens * dy, 2, PROFONDEUR - 2)));
+      sortie.push(this.creer(camp, corps, u, parts, effetsDe(i), borner(cx + dx, u === 'cavalier' ? 4 : 3, LARGEUR - (u === 'cavalier' ? 4 : 3)), borner(base + sens * dy, 2, PROFONDEUR - 2)));
     });
     return sortie;
   }
@@ -279,7 +285,8 @@ export class Bataille {
     const autres = armees.filter(({ a }) => !a.hero);
     const groupes: { a: BattleArmy; i: number }[][] = [];
     const libres = Math.max(1, CORPS_MAX - seuls.length);
-    if (armees.length <= CORPS_MAX) groupes.push(...armees.map((x) => [x]));
+    if (this.reunir) groupes.push(armees);
+    else if (armees.length <= CORPS_MAX) groupes.push(...armees.map((x) => [x]));
     else {
       groupes.push(...seuls.map((x) => [x]), ...Array.from({ length: libres }, () => []));
       autres.forEach((x, k) => groupes[seuls.length + Math.floor((k * libres) / autres.length)]!.push(x));
@@ -291,7 +298,15 @@ export class Bataille {
     const postes: { corps: number; u: number; parts: { armee: number; n: number }[]; effets: Effect[] }[] = [];
     pleins.forEach((g, k) => {
       const heros = g.some(({ a }) => a.hero);
-      const effets = heros ? [...setup.playerEffects, ...setup.heroEffects] : setup.playerEffects;
+      const menes = g.filter(({ a }) => a.hero);
+      // Les effets du roi ne valent que pour ses hommes : réunis à d'autres, chaque type en reçoit sa part.
+      const effetsDe = (u: number): Effect[] => {
+        const siens = menes.reduce((s, x) => s + entier(x.a.troops[u]), 0), tous = g.reduce((s, x) => s + entier(x.a.troops[u]), 0);
+        const part = tous ? siens / tous : 1;
+        return heros && part > 0 ? [...setup.playerEffects, ...setup.heroEffects.map((e) => (e.kind === 'unitStat' ? { ...e, value: e.value * part } : e))] : setup.playerEffects;
+      };
+      const effectif = (l: typeof g): number => l.reduce((s, x) => s + total(x.a.troops.map(entier)), 0);
+      if (heros) this.partMenee[k] = effectif(menes) / Math.max(1, effectif(g));
       this.corps.push({ camp: 0, nom: g.length === 1 ? g[0]!.a.name : '', armees: g.map((x) => x.i), heros, effectif0: g.reduce((s, x) => s + total(x.a.troops.map(entier)), 0) });
       const troupes = g.map(({ a, i }) => ({ armee: i, t: a.troops.map(entier) }));
       reste.forEach((n, u) => {
@@ -304,10 +319,10 @@ export class Bataille {
           parts.push({ armee: tr.armee, n: pris });
         }
         reste[u] = n;
-        if (parts.length) postes.push({ corps: k, u, parts, effets });
+        if (parts.length) postes.push({ corps: k, u, parts, effets: effetsDe(u) });
       });
-      this.placer(0, k, k, pleins.length, troupes, effets, recul);
-      if (heros) this.creer(0, k, 'cavalier', [{ armee: g.find(({ a }) => a.hero)!.i, n: 1 }], effets, borner((LARGEUR / pleins.length) * (k + 0.5), 2, LARGEUR - 2), 47 + recul, true);
+      this.placer(0, k, k, pleins.length, troupes, effetsDe, recul);
+      if (heros) this.creer(0, k, 'cavalier', [{ armee: g.find(({ a }) => a.hero)!.i, n: 1 }], [...setup.playerEffects, ...setup.heroEffects], borner((LARGEUR / pleins.length) * (k + 0.5), 2, LARGEUR - 2), 47 + recul, true);
     });
     postes.forEach((p, k) => {
       const f = this.creer(0, p.corps, UNIT_IDS[p.u]!, p.parts, p.effets, (LARGEUR * (k + 1)) / (postes.length + 1), Y_MUR[0]);
@@ -331,9 +346,9 @@ export class Bataille {
     if (mur && total(dehors) === 0 && setup.pillage) for (let i = 0; i < t.length; i++) { dehors[i] = t[i]!; dedans[i] = 0; }
     for (let i = 0; i < bandes; i++) {
       const lot = (n: number): number => part(n, i);
-      if (total(dehors)) this.placer(1, k, i, bandes, [{ armee: -1, t: dehors.map(lot) }], [], mur ? -9 : 0);
+      if (total(dehors)) this.placer(1, k, i, bandes, [{ armee: -1, t: dehors.map(lot) }], () => [], mur ? -9 : 0);
       if (total(dedans))
-        for (const f of this.placer(1, k, i, bandes, [{ armee: -1, t: dedans.map(lot) }], [], 1.5)) {
+        for (const f of this.placer(1, k, i, bandes, [{ armee: -1, t: dedans.map(lot) }], () => [], 1.5)) {
           f.dehors = false;
           if (f.unite === 'archer') { f.surMur = f.poste = true; f.y = f.py = f.y0 = Y_MUR[1]; f.x = f.px = f.x0 = (LARGEUR * (i + 0.5)) / bandes; }
         }
@@ -525,7 +540,7 @@ export class Bataille {
     if (monMur?.debout && this.derriere(f) && !this.sortie[f.camp]) {
       if (f.poste) { f.cible = -1; return; }
       if (f.tireur) { f.cible = this.meilleureAPortee(f)?.id ?? -1; return; }
-      f.cible = (f.heros ? null : f.unite === 'cavalier' ? (this.temps > 12 ? this.proie(f) : null) : this.auPied(f))?.id ?? -1;
+      f.cible = (f.heros ? null : f.unite === 'cavalier' ? (this.auPied(f) ? this.proie(f) : null) : this.auPied(f))?.id ?? -1;
       return;
     }
     if (sonMur?.debout) {
@@ -629,8 +644,8 @@ export class Bataille {
 
   avancer(): void {
     if (this.fini) return;
-    this.temps += this.dt;
-    const seconde = this.pas++ % Math.round(1 / this.dt) === 0;
+    this.temps += DT;
+    const seconde = this.pas++ % PAS_PAR_SECONDE === 0;
     const { formations: fs, degats, presse } = this;
     if (seconde) {
       this.verifierAlerte();
@@ -648,12 +663,12 @@ export class Bataille {
       }
       f.px = f.x;
       f.py = f.y;
-      f.chargeAttente = Math.max(0, f.chargeAttente - this.dt);
-      f.voleeAttente = Math.max(0, f.voleeAttente - this.dt);
-      f.volee = Math.max(0, f.volee - this.dt);
-      f.charge = Math.max(0, f.charge - this.dt);
-      f.etourdi = Math.max(0, f.etourdi - this.dt);
-      f.touchee = Math.max(0, f.touchee - this.dt);
+      f.chargeAttente = Math.max(0, f.chargeAttente - DT);
+      f.voleeAttente = Math.max(0, f.voleeAttente - DT);
+      f.volee = Math.max(0, f.volee - DT);
+      f.charge = Math.max(0, f.charge - DT);
+      f.etourdi = Math.max(0, f.etourdi - DT);
+      f.touchee = Math.max(0, f.touchee - DT);
     }
     for (const f of fs) if (f.active) this.bouger(f);
     this.ecarter();
@@ -688,7 +703,7 @@ export class Bataille {
     }
     const dx = x - f.x, dy = y - f.y, d = norme(dx, dy);
     if (d <= arret + 1e-3) return true;
-    const p = Math.min(vitesse * this.dt, d - arret);
+    const p = Math.min(vitesse * DT, d - arret);
     f.x = borner(f.x + (dx / d) * p, 0.5, LARGEUR - 0.5);
     let ny = f.y + (dy / d) * p;
     // Mur adverse debout : on s'arrête à son pied.
@@ -735,8 +750,11 @@ export class Bataille {
     }
     const cible = this.formations[f.cible]!;
     if (this.lapide(f, cible)) {
-      const y = Y_MUR[f.camp] + (f.camp === 0 ? 1 : -1) * (f.rayon * 0.6 + 0.8);
-      f.etat = this.aller(f, cible.x + (f.x0 - LARGEUR / 2) * 0.2, y, 1.2, f.vitesse) ? 'melee' : 'marche';
+      const sens = f.camp === 0 ? 1 : -1;
+      const x = cible.x + (f.x0 - LARGEUR / 2) * 0.2, y = Y_MUR[f.camp] + sens * (f.rayon * 0.6 + 0.8);
+      // Massés derrière le mur, ils jettent tous par-dessus : inutile d'attendre une place au premier rang.
+      if (Math.abs(f.y - Y_MUR[f.camp]) < 6 && Math.abs(f.x - cible.x) < 10) f.etat = 'melee';
+      else { this.aller(f, x, y, 0, f.vitesse); f.etat = 'marche'; }
       return;
     }
     if (this.auContact(f, cible)) { f.etat = 'melee'; return; }
@@ -775,8 +793,9 @@ export class Bataille {
     if (this.murs[f.camp]?.debout && this.derriere(f)) return;
     const sens = f.camp === 0 ? 1 : -1;
     if (this.murs[autre]?.debout) {
-      const ligne = Y_MUR[autre] + sens * (f.tireur ? 24.5 : 23.5);
-      if ((f.y - ligne) * sens > 0.5) { this.aller(f, f.x, ligne, 0, Math.min(f.vitesse, 0.8)); f.etat = 'marche'; }
+      const ligne = Y_MUR[autre] + sens * (f.tireur ? 28 : 24);
+      // Poussée vers l'avant par ses voisines, une formation revient hors de portée.
+      if (Math.abs(f.y - ligne) > 0.5) { this.aller(f, f.x, ligne, 0, Math.min(f.vitesse, 0.8)); f.etat = 'marche'; }
       return;
     }
     // Cavalerie en réserve : au pas de l'infanterie.
@@ -822,11 +841,13 @@ export class Bataille {
         if (d >= min) continue;
         if (Math.abs(dx) < 0.05) dx = i % 2 ? 0.05 : -0.05;
         const p = Math.min(0.12, (min - d) * 0.25), n = norme(dx, dy * 0.6);
-        a.x = borner(a.x - (dx / n) * p, 0.5, LARGEUR - 0.5);
-        b.x = borner(b.x + (dx / n) * p, 0.5, LARGEUR - 0.5);
+        // On s'écarte devant les engins ; eux gardent leur route.
+        const ka = (a.unite === 'siege' ? 0 : 1) + (b.unite === 'siege' ? 1 : 0), kb = 2 - ka;
+        a.x = borner(a.x - (dx / n) * p * ka, 0.5, LARGEUR - 0.5);
+        b.x = borner(b.x + (dx / n) * p * kb, 0.5, LARGEUR - 0.5);
         const py = ((dy * 0.6) / n) * p;
-        a.y = this.duBonCote(a, a.y - py);
-        b.y = this.duBonCote(b, b.y + py);
+        a.y = this.duBonCote(a, a.y - py * ka);
+        b.y = this.duBonCote(b, b.y + py * kb);
       }
     }
   }
@@ -844,7 +865,7 @@ export class Bataille {
 
   private multiplicateur(f: Formation): number {
     let m = f.alea * this.fortune[f.camp];
-    for (const h of this.rois) if (h.active && h.camp === f.camp && h.corps === f.corps && !f.heros && norme(h.x - f.x, h.y - f.y) < REGLAGES.auraRayon) m *= 1 + REGLAGES.auraAttaque;
+    for (const h of this.rois) if (h.active && h.camp === f.camp && h.corps === f.corps && !f.heros && norme(h.x - f.x, h.y - f.y) < REGLAGES.auraRayon) m *= 1 + REGLAGES.auraAttaque * (f.camp === 0 ? (this.partMenee[f.corps] ?? 1) : 1);
     return m;
   }
   private parCoup(f: Formation, c: Formation): number {
@@ -858,11 +879,11 @@ export class Bataille {
   private frapper(f: Formation): void {
     if (f.etourdi > 0 || f.etat === 'repli' || f.etat === 'marche' || f.etat === 'attente' || f.etat === 'charge') return;
     const n = this.nombre(f);
-    const m = this.multiplicateur(f) * f.cadence * this.dt;
+    const m = this.multiplicateur(f) * f.cadence * DT;
     if (f.etat === 'mur') {
       const autre = (1 - f.camp) as 0 | 1, mur = this.murs[autre];
       if (!mur?.debout) return;
-      const k = f.tireur ? n : Math.min(n, REGLAGES.frontMur * (n / Math.max(n, this.frappeursMur[f.camp])));
+      const k = f.tireur ? n : Math.min(n, (REGLAGES.frontMur + 0.08 * this.frappeursMur[f.camp]) * (n / Math.max(n, this.frappeursMur[f.camp])));
       mur.pv -= k * f.attaque * DATA.units[f.unite].versusMurs * m * (f.volee > 0 ? REGLAGES.voleeForce : 1);
       mur.touche = 0.4;
       return;
@@ -962,7 +983,7 @@ export class Bataille {
     }
     for (const mur of this.murs) {
       if (!mur?.debout) continue;
-      mur.touche = Math.max(0, mur.touche - this.dt);
+      mur.touche = Math.max(0, mur.touche - DT);
       if (mur.pv > 0) continue;
       mur.pv = 0;
       mur.debout = false;

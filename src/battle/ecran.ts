@@ -442,7 +442,7 @@ export function ouvrirBataille(conteneur: HTMLElement, setup: BattleSetup, onEnd
       h('div', 'corps',
         h('div', '', h('h2', '', titre()), h('p', 'sous', setup.kind === 'raid' || !setup.enemy.name ? lieu : `${setup.enemy.name}. ${lieu}`)),
         h('div', '', h('h3', '', TB.chances), h('div', 'bat-chances', h('b', '', su ? TB.inconnu.chances(...su.chances) : `${Math.round(Math.min(0.99, Math.max(0.01, e.winChance)) * 100)} %`), h('strong', '', su ? TB.inconnu.avis : TB.avis(e.winChance))),
-          h('div', 'bat-jauge', jauge), h('p', 'sous', su ? TB.inconnu.pertes : TB.pertesPrevues(e.lossRatio))),
+          h('div', 'bat-jauge', jauge), h('p', 'sous', su ? TB.inconnu.pertes : TB.pertesPrevues(e.lossRatio)), (su ? su.chances[0] / 100 : e.winChance) < 0.9 ? h('p', 'bat-alerte', TB.siDefaite) : null),
         h('div', 'bat-face',
           h('div', 'bat-camp', h('h3', '', `${TB.nous} : ${TB.nombre(n0)}`), h('p', 'sous', texteNiveauArmes(setup.playerWeaponTier).nom + special(setup.playerWeaponTier)), ...armees,
             setup.playerEfficiency < 0.995 ? h('p', 'sous', TB.efficacite(setup.playerEfficiency)) : null,

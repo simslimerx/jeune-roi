@@ -87,6 +87,7 @@
 .bat-camp .effectif { font-weight: 700; }
 .bat-camp .conseil { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; font-size: 14px; }
 .bat-camp .conseil img { width: 24px; height: 24px; flex: none; }
+.bat-alerte { margin-top: 6px !important; padding: 6px 10px; border-left: 4px solid #a62a1f; background: #f7dcc4; border-radius: 4px; font-size: 14px; }
 .bat-jauge { height: 14px; border-radius: 7px; background: #d9b9a0; overflow: hidden; margin: 5px 0; }
 .bat-jauge i { display: block; height: 100%; }
 .bat-chances { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }

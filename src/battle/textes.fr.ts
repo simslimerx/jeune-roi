@@ -31,6 +31,7 @@ export const TB = {
     pertes: "D'après la taille habituelle d'un tel lieu. Envoyez des éclaireurs pour en savoir plus.",
     unite: 'Troupe inconnue',
   },
+  siDefaite: 'En cas de défaite, comptez environ 4 soldats sur 5 hors de combat. Sonner la retraite assez tôt en sauve la plupart.',
   bat: 'Qui bat qui',
   lireMarques: 'Pendant la bataille : avantage, désavantage face à la troupe combattue.',
 
