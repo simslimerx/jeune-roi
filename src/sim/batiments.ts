@@ -10,16 +10,23 @@
  *    va-et-vient de rabais ne peut rapporter de l'or ;
  *  - 'batiments' baisse le prix de construction, 'ameliorations' celui des
  *    niveaux : les deux rabais ne se cumulent pas ;
- *  - le château ne se démolit pas ('invalide').
+ *  - le château ne se démolit pas ('invalide') ;
+ *  - une porte ou une tour de rempart peut remplacer un segment déjà posé (et
+ *    inversement) : l'ancien est remboursé comme à la démolition, le nouveau
+ *    repart au niveau 1 ;
+ *  - une porte posée hors d'une route ouvre d'elle-même un chemin de terre sur sa case.
  */
 import { Deposit, MAP_SIZE, SiteKind, Terrain, TileFlag } from '../contracts';
 import type { BuildingDef, FailReason, Result } from '../contracts';
 import { rayonnerBatiment } from './autorite';
+import { combosAutour } from './combos';
 import { possedee } from './cases';
-import { desinscrire, inscrire, majPoids } from './debits';
+import { desinscrire, inscrire, majPoids, touchesDe } from './debits';
 import { sommeEffets } from './effets';
 import { LIBRE, estCase, payer, peutPayer } from './etat';
 import type { Jeu } from './etat';
+import { accueillirPort, fermerPort } from './mer';
+import { estPort, marquerRoute, niveauRelie } from './reseau';
 import { campsBatis, campsMax } from './taille';
 
 const non = (reason: FailReason): { ok: false; reason: FailReason } => ({ ok: false, reason });
@@ -84,9 +91,15 @@ function eauProche(jeu: Jeu, tile: number, navigable: boolean): boolean {
 }
 
 function caseOccupee(jeu: Jeu, d: BuildingDef, tile: number): boolean {
-  if (jeu.etat.buildingAt[tile] >= 0) return true;
+  const en = jeu.etat.buildingAt[tile];
+  if (en >= 0 && !(d.wall && defDe(jeu, en).wall && defDe(jeu, en).wall !== d.wall)) return true;
   // Une porte laisse passer la route ; les autres bâtiments ne se posent pas dessus.
   if (jeu.etat.tileFlags[tile] & TileFlag.Road && d.wall !== 'porte') return true;
+  return lieuBloque(jeu, tile);
+}
+
+/** Vrai si un lieu occupe la case (ni bâtiment, ni route) : tous, sauf cratères et trésors. */
+export function lieuBloque(jeu: Jeu, tile: number): boolean {
   const s = jeu.monde.siteAt[tile];
   if (s < 0) return false;
   const genre = jeu.monde.sites[s].kind;
@@ -109,7 +122,7 @@ export function peutBatir(jeu: Jeu, type: number, tile: number): Result {
   return { ok: true };
 }
 
-// ── Multiplicateur local : gisement × voisinage ──
+// ── Multiplicateur local : gisement × voisinage × recettes de rayon ──
 
 function mult(jeu: Jeu, d: BuildingDef, tile: number, voisins: number): number {
   let m = d.depositOptional && jeu.monde.deposit[tile] === d.deposit ? 1 + d.depositBonus : 1;
@@ -146,27 +159,38 @@ export function compterVoisins(jeu: Jeu, d: BuildingDef, tile: number): number {
 
 export function multLocalPrevu(jeu: Jeu, type: number, tile: number): number {
   const d = jeu.data.buildings[type];
-  return d && estCase(tile) ? mult(jeu, d, tile, compterVoisins(jeu, d, tile)) : 1;
+  if (!d || !estCase(tile)) return 1;
+  let recettes = 1;
+  for (const c of combosAutour(jeu, tile)) recettes += c.prod[type];
+  return mult(jeu, d, tile, compterVoisins(jeu, d, tile)) * recettes;
 }
 
-/** Valeur attendue du multiplicateur local d'un bâtiment en place. */
-export function multLocal(jeu: Jeu, id: number): number {
-  return Math.fround(mult(jeu, defDe(jeu, id), jeu.etat.buildings.tile[id], jeu.voisins[id]));
+/** Fixe multBase et localMult d'après les voisins comptés et les combinaisons reçues. */
+export function fixerMult(jeu: Jeu, id: number): void {
+  const b = jeu.etat.buildings;
+  const d = defDe(jeu, id);
+  jeu.multBase[id] = mult(jeu, d, b.tile[id], jeu.voisins[id]);
+  let recettes = 1;
+  for (const c of touchesDe(jeu, id)) recettes += c.prod[d.type];
+  b.localMult[id] = jeu.multBase[id] * recettes;
 }
 
 function majMultLocal(jeu: Jeu, id: number): void {
-  const b = jeu.etat.buildings;
-  const m = multLocal(jeu, id);
-  if (m === b.localMult[id]) return;
-  b.localMult[id] = m;
+  const avant = jeu.multBase[id];
+  fixerMult(jeu, id);
+  if (jeu.multBase[id] === avant) return;
   majPoids(jeu, id);
   jeu.batimentsModifies.add(id);
 }
 
-/** Effet 'adjacencyMult' modifié : les comptes de voisins restent bons, pas leurs bonus. */
+/** Effet 'adjacencyMult' modifié : les comptes de voisins restent bons, pas leurs bonus. N'annonce rien : cycle.ts s'en charge. */
 export function refaireMultLocaux(jeu: Jeu): void {
   const b = jeu.etat.buildings;
-  for (let id = 0; id < b.count; id++) if (b.type[id] !== LIBRE) majMultLocal(jeu, id);
+  for (let id = 0; id < b.count; id++) {
+    if (b.type[id] === LIBRE || jeu.voisins[id] === 0) continue;
+    fixerMult(jeu, id);
+    majPoids(jeu, id);
+  }
 }
 
 /** Prévient les voisins qu'un bâtiment de ce type apparaît (1) ou disparaît (-1). */
@@ -203,28 +227,45 @@ export function poser(jeu: Jeu, type: number, tile: number, niveau = 1, mode = 0
   b.level[id] = niveau;
   b.tile[id] = tile;
   b.mode[id] = mode;
-  b.linked[id] = 0;
+  b.linked[id] = niveauRelie(jeu, tile);
   b.slots.fill(255, id * 4, id * 4 + 4);
   jeu.etat.buildingAt[tile] = id;
   jeu.nbBatiments++;
   jeu.nbParType[type]++;
   compter(jeu, type, niveau, 1);
   jeu.voisins[id] = compterVoisins(jeu, d, tile);
-  b.localMult[id] = multLocal(jeu, id);
+  const touches = combosAutour(jeu, tile);
+  if (touches.length > 0) jeu.touches.set(id, touches);
+  fixerMult(jeu, id);
   inscrire(jeu, id);
+  if (d.wall) jeu.sale.enceintes = true;
+  else if (b.linked[id] > 0 && d.id !== 'chateau') jeu.batimentsRelies++;
+  if (d.wall === 'porte') marquerRoute(jeu, tile, Math.max(1, jeu.etat.roadLevel[tile]));
+  if (d.naval) jeu.sale.mer = jeu.sale.reseau = true;
+  if (d.category === 'entrepot') jeu.idsEntrepots.add(id);
   prevenirVoisins(jeu, type, tile, 1);
   rayonnerBatiment(jeu, d, niveau, tile, 1);
   jeu.batimentsModifies.add(id);
   return id;
 }
 
-function retirer(jeu: Jeu, id: number): void {
+/** Enlève un bâtiment sans remboursement. Les routes maritimes d'un port se traitent AVANT (mer.fermerPort). */
+export function retirer(jeu: Jeu, id: number): void {
   const b = jeu.etat.buildings;
   const d = defDe(jeu, id);
   const tile = b.tile[id];
   desinscrire(jeu, id);
   rayonnerBatiment(jeu, d, b.level[id], tile, -1);
   prevenirVoisins(jeu, d.type, tile, -1);
+  if (d.wall) jeu.sale.enceintes = true;
+  else if (b.linked[id] > 0 && d.id !== 'chateau') jeu.batimentsRelies--;
+  if (d.naval) jeu.sale.mer = jeu.sale.reseau = true;
+  if (jeu.idsEntrepots.delete(id)) {
+    jeu.centresSales.add(tile);
+    jeu.sale.entrepots = true;
+  }
+  jeu.touches.delete(id);
+  jeu.multBase[id] = 0;
   compter(jeu, d.type, b.level[id], -1);
   jeu.nbParType[d.type]--;
   jeu.nbBatiments--;
@@ -247,8 +288,10 @@ export function batir(jeu: Jeu, type: number, tile: number): Result<{ id: number
   const r = peutBatir(jeu, type, tile);
   if (!r.ok) return r;
   const paye = payer(jeu, coutConstruction(jeu, type));
+  if (jeu.etat.buildingAt[tile] >= 0) rembourser(jeu, jeu.etat.buildingAt[tile]);
   const id = poser(jeu, type, tile);
   jeu.investi[id] = paye;
+  if (estPort(jeu, id)) accueillirPort(jeu, id);
   return { ok: true, id };
 }
 
@@ -262,24 +305,43 @@ export function ameliorer(jeu: Jeu, id: number): Result {
   const cout = coutAmelioration(jeu, id);
   if (!peutPayer(jeu, cout)) return non('or');
   jeu.investi[id] += payer(jeu, cout);
+  jeu.stats.ameliorations++;
+  passerNiveau(jeu, id, n + 1);
+  return { ok: true };
+}
+
+/** Change le niveau d'un bâtiment, sans condition ni paiement. */
+export function passerNiveau(jeu: Jeu, id: number, niveau: number): void {
+  const b = jeu.etat.buildings;
+  const d = defDe(jeu, id);
+  const n = b.level[id];
   desinscrire(jeu, id);
   rayonnerBatiment(jeu, d, n, b.tile[id], -1);
   compter(jeu, d.type, n, -1);
-  b.level[id] = n + 1;
-  compter(jeu, d.type, n + 1, 1);
-  rayonnerBatiment(jeu, d, n + 1, b.tile[id], 1);
+  b.level[id] = niveau;
+  compter(jeu, d.type, niveau, 1);
+  rayonnerBatiment(jeu, d, niveau, b.tile[id], 1);
   inscrire(jeu, id);
-  jeu.stats.ameliorations++;
+  if (d.wall) jeu.sale.enceintes = true;
+  if (d.naval) jeu.sale.mer = true;
+  if (d.category === 'entrepot') {
+    jeu.centresSales.add(b.tile[id]);
+    jeu.sale.entrepots = true;
+  }
   jeu.batimentsModifies.add(id);
-  return { ok: true };
 }
 
 export function demolir(jeu: Jeu, id: number): Result<{ refund: number }> {
   if (!existe(jeu, id) || defDe(jeu, id).id === 'chateau') return non('invalide');
+  return { ok: true, refund: rembourser(jeu, id) };
+}
+
+function rembourser(jeu: Jeu, id: number): number {
+  if (estPort(jeu, id)) fermerPort(jeu, id);
   const refund = Math.floor(jeu.investi[id] * jeu.bal.demolishRefund);
   retirer(jeu, id);
   jeu.etat.gold += refund;
-  return { ok: true, refund };
+  return refund;
 }
 
 export function changerMode(jeu: Jeu, id: number, mode: number): Result {

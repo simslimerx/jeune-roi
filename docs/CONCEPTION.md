@@ -20,7 +20,7 @@ Le joueur hérite d'un château au centre d'un pays de 700 × 700 cases. Il ach�
 - Terrains (11) : Mer, Côte (plage : terre touchant la mer), Lac, Rivière, Fleuve, Plaine, Prairie, Forêt, Colline, Montagne, Marais.
 - **Tout est achetable sauf la Mer.** Lacs, rivières et fleuves s'achètent (pêche, ponts).
 - Gisements en grappes : fer, charbon, argile, sel, pierre, argent (montagne), pierres précieuses (montagne et colline), diamants (rares : montagne et certaines îles), fer céleste (uniquement la case d'un cratère).
-- `landmass` : 0 mer, 1 continent du départ, 2+ îles. `waterBody` : plans d'eau navigables connexes (1 = océan).
+- `landmass` : 0 mer, 1 continent du départ, 2+ îles. `waterBody` : plans d'eau navigables connexes (1 = la plus grande mer ; il peut y en avoir deux séparées, plus les lacs).
 - Lieux (valeurs par défaut) : 400 villages abandonnés, 60 camps de bandits, ~30 forts, 8 capitales rivales, 20 lieux légendaires, ~15 trésors (surtout sur les îles), 5 à 8 cratères de météorite.
   - Camps, forts et capitales **gardent une zone** (disque de rayon `guardRadius`) : ses cases ne s'achètent pas tant que le lieu n'est pas soumis.
   - Au moins **une capitale sur une île** dès qu'il y en a 2 ou plus (au plus 1 sur 5). Avec une seule capitale, cette règle ne s'applique pas : elle est sur le continent. Les autres réparties sur le continent, à bonne distance du départ et les unes des autres.

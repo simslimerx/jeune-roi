@@ -43,9 +43,18 @@ describe('monde minimal', () => {
     const s = createGame(monde, DATA);
     const j = noyau(s);
     expect(j.lieuxParGenre[SiteKind.Village]).toBe(50);
-    j.villagesParNiveau[1] = 1;
-    j.sale.or = true;
-    s.advance(1, 1);
+    // Un village relié d'office, à côté du château : une seule route suffit.
+    const v = monde.sites.filter((x) => x.kind === SiteKind.Village).sort((a, b) => Math.hypot(a.x - monde.startX, a.y - monde.startY) - Math.hypot(b.x - monde.startX, b.y - monde.startY))[0];
+    const depart = monde.startY * MAP_SIZE + monde.startX;
+    const chemin: number[] = [];
+    for (let x = monde.startX; x !== v.x; x += Math.sign(v.x - x)) chemin.push(monde.startY * MAP_SIZE + x);
+    for (let y = monde.startY; y !== v.y; y += Math.sign(v.y - y)) chemin.push(y * MAP_SIZE + v.x);
+    s.enableCheats();
+    s.cheatAddGold(1e6);
+    expect(s.buyTiles([...chemin, v.y * MAP_SIZE + v.x])).toMatchObject({ ok: true });
+    const r = s.routeRoad(depart, v.y * MAP_SIZE + v.x, 1)!;
+    expect(s.buildRoad(r.tiles, 1).ok).toBe(true);
+    expect(s.connectedVillages()).toBe(1);
     expect(s.goldRate().villages).toBeCloseTo(DATA.balance.villageGold[0] * 2.5);
   });
 });

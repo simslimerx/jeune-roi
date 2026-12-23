@@ -29,7 +29,7 @@ export function methodesEres(jeu: Jeu): Pick<GameSim, 'eraStatus' | 'startEra' |
       battlesWon: stats.bataillesGagnees,
       battlesLost: stats.bataillesPerdues,
       sitesBribed: stats.lieuxSoudoyes,
-      recipes: 0,
+      recipes: jeu.recettesFaites.size,
       research: jeu.recherches.size,
       islands: ilesPossedees(jeu),
       eras: etat.era,

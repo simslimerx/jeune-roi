@@ -50,9 +50,7 @@ export function rechercher(jeu: Jeu, id: string): Result {
 // ── Rangs ──
 
 export function villagesRelies(jeu: Jeu): number {
-  let n = 0;
-  for (const k of jeu.villagesParNiveau) n += k;
-  return n;
+  return jeu.villagesRelies;
 }
 
 function villagesExiges(jeu: Jeu, def: RankDef): number {
@@ -95,11 +93,11 @@ export function rangSuivant(jeu: Jeu): { def: RankDef; authority: number; popula
 type But = ObjectiveDef['goal'];
 
 /**
- * Buts dont la mécanique n'existe pas encore dans ce moteur (routes, armée...) :
+ * Buts dont la mécanique n'existe pas encore dans ce moteur (armée) :
  * on les saute pour ne pas bloquer une des 3 places. Chaque phase retire les siens.
  */
 const EN_ATTENTE: ReadonlySet<But['kind']> = new Set<But['kind']>([
-  'roads', 'linked', 'villages', 'recipes', 'searoutes', 'islands', 'enceinte', 'soldiers', 'missions', 'weaponTier', 'heroLevel',
+  'soldiers', 'missions', 'weaponTier', 'heroLevel',
 ]);
 const SITES_EN_ATTENTE: ReadonlySet<string> = new Set(['camp', 'fort', 'capitale']);
 
@@ -128,9 +126,18 @@ function cibleDe(jeu: Jeu, b: But): number {
       return Math.min(b.count, jeu.lieuxParGenre[SiteKind.Village]);
     case 'sites':
       return SITES_EN_ATTENTE.has(b.site) ? 0 : Math.min(b.count, jeu.lieuxParGenre[GENRES[b.site]]);
+    case 'islands':
+      return Math.min(b.count, jeu.nbIles);
+    case 'recipes':
+      return Math.min(b.count, jeu.data.recipes.length);
+    case 'enceinte':
+      return b.closed;
     case 'camps':
     case 'population':
     case 'upgrade':
+    case 'roads':
+    case 'linked':
+    case 'searoutes':
       return b.count;
     default:
       return 0;
@@ -162,6 +169,18 @@ function avancement(jeu: Jeu, b: But): number {
       return e.population;
     case 'upgrade':
       return jeu.stats.ameliorations;
+    case 'roads':
+      return jeu.casesRoute.size;
+    case 'linked':
+      return jeu.batimentsRelies;
+    case 'recipes':
+      return jeu.recettesFaites.size;
+    case 'searoutes':
+      return jeu.routesMer.size;
+    case 'islands':
+      return ilesPossedees(jeu);
+    case 'enceinte':
+      return jeu.enceintes.reduce((n, e) => n + (e.closed ? 1 : 0), 0);
     default:
       return 0;
   }
@@ -209,6 +228,6 @@ export function prochainObjectifOr(jeu: Jeu): number {
 /** Îles où l'on possède au moins une case. */
 export function ilesPossedees(jeu: Jeu): number {
   let n = 0;
-  for (let m = 2; m < jeu.casesParMasse.length; m++) if (jeu.casesParMasse[m] > 0) n++;
+  for (let m = 1; m <= jeu.nbIles + 1; m++) if (m !== jeu.masse && jeu.casesParMasse[m] > 0) n++;
   return n;
 }

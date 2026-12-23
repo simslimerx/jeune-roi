@@ -16,6 +16,7 @@ import { aLibre, libre } from './debits';
 import { estCase, gagner, payer, peutPayer } from './etat';
 import type { Jeu } from './etat';
 import { annoncer, salirCases } from './evenements';
+import { rallier } from './villages';
 
 export function possedee(jeu: Jeu, i: number): boolean {
   return (jeu.etat.tileFlags[i] & TileFlag.Owned) !== 0;
@@ -270,7 +271,7 @@ export function prendreCases(jeu: Jeu, cases: ArrayLike<number>): void {
     const y = (i / MAP_SIZE) | 0;
     salirCases(jeu, x, y, x, y);
   }
-  jeu.sale.or = true;
+  jeu.sale.or = jeu.sale.impots = true;
   for (let k = 0; k < cases.length; k++) devoilerAutour(jeu, cases[k]);
   for (let k = 0; k < cases.length; k++) {
     const s = monde.siteAt[cases[k]];
@@ -313,7 +314,12 @@ function devoilerAutour(jeu: Jeu, i: number): void {
     devoiler(jeu, cx, cx, cy);
     return;
   }
-  const r = Math.max(0, Math.round(jeu.mult.brouillard));
+  devoilerDisque(jeu, i, jeu.mult.brouillard);
+}
+
+export function devoilerDisque(jeu: Jeu, i: number, r: number): void {
+  const cx = i % MAP_SIZE;
+  const cy = (i / MAP_SIZE) | 0;
   const d = disque(r);
   for (let y = Math.max(0, cy - r); y <= Math.min(MAP_SIZE - 1, cy + r); y++) {
     const l = d[Math.abs(y - cy)];
@@ -366,7 +372,7 @@ function acquerirAvecCase(jeu: Jeu, s: Site): void {
   if (etat.siteState[s.id] >= SiteState.Acquis || s.guardRadius > 0) return;
   etat.siteState[s.id] = SiteState.Acquis;
   jeu.lieuxAcquis[s.kind]++;
-  if (s.kind === SiteKind.Village) etat.villageLevel[s.id] = 1;
+  if (s.kind === SiteKind.Village) rallier(jeu, s.id);
   annoncer(jeu, 'siteChanged', { siteId: s.id, state: SiteState.Acquis });
   if (s.kind === SiteKind.Tresor) {
     const gold = jeu.bal.treasureGold * s.tier;

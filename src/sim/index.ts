@@ -7,8 +7,12 @@
  *   effets.ts        somme des effets actifs              taille.ts     Population et plafonds
  *   progression.ts   recherches, rangs, objectifs         temps.ts      avance et événements datés
  *   sauvegarde.ts    format, migrations (codage.ts)       triche.ts
+ *   reseau.ts        connexité depuis le château          routes.ts     tracés et « Relier tout » (tas.ts)
+ *   villages.ts      ralliement, croissance               mer.ts        routes maritimes, îles
+ *   combos.ts        recettes et non-cumul                entrepots.ts  assignation, découverte
+ *   remparts.ts      pose en ligne, enceintes
  *   cycle.ts         fin d'opération                      verification.ts  recalcul complet (tests)
- *   Bouchons des phases suivantes : routes, entrepots, mer, remparts, armee, lieux, eres.
+ *   Bouchons des phases suivantes : armee, lieux, eres.
  */
 import { MAP_SIZE, Terrain } from '../contracts';
 import type { GameSim, SimApi } from '../contracts';
@@ -19,14 +23,14 @@ import {
 import { acheterCases, devis, gardee, peutAcheterCase, prendreCases, prixCase } from './cases';
 import { finir, mettreAJour } from './cycle';
 import { groupeDe, lignes, penuries } from './debits';
-import { recalculerEffets, sommeEffets } from './effets';
+import { sommeEffets } from './effets';
 import { methodesEntrepots } from './entrepots';
 import { methodesEres } from './eres';
 import { estCase, nouveauJeu } from './etat';
 import type { Jeu } from './etat';
 import { ecouter } from './evenements';
 import { methodesLieux } from './lieux';
-import { methodesMer } from './mer';
+import { majExploration, methodesMer } from './mer';
 import { coutRecherche, objectifs, peutRechercher, rangSuivant, rechercher } from './progression';
 import { methodesRemparts } from './remparts';
 import { methodesRoutes } from './routes';
@@ -35,6 +39,7 @@ import { tailleRoyaume } from './taille';
 import { avancer } from './temps';
 import * as triche from './triche';
 import { recalculerTout } from './verification';
+import { reprendreCroissance } from './villages';
 
 export { SAVE_VERSION, configOfSave, migrateSave };
 
@@ -43,8 +48,7 @@ const noyaux = new WeakMap<GameSim, Jeu>();
 
 function installerDepart(jeu: Jeu): void {
   const { monde, bal, etat } = jeu;
-  recalculerEffets(jeu); // rang 0
-  jeu.sale.effets = false;
+  mettreAJour(jeu); // effets du rang 0
   etat.gold = bal.startGold;
   const cases: number[] = [];
   const r = bal.startRadius;
@@ -63,6 +67,8 @@ export const createGame: SimApi['createGame'] = (world, data, save, deps = {}) =
   if (save) restaurer(jeu, save);
   else installerDepart(jeu);
   mettreAJour(jeu);
+  reprendreCroissance(jeu);
+  majExploration(jeu, true);
   // Personne n'écoute encore : ce qui précède n'est pas une nouvelle.
   jeu.fil.length = 0;
   jeu.batimentsModifies.clear();
@@ -121,10 +127,10 @@ export const createGame: SimApi['createGame'] = (world, data, save, deps = {}) =
     hasUnlock: (what) => jeu.deblocages.has(what),
     effectSum: (kind, target) => sommeEffets(jeu, kind, target),
 
-    ...methodesRemparts(jeu),
-    ...methodesRoutes(jeu),
-    ...methodesMer(jeu),
-    ...methodesEntrepots(jeu),
+    ...methodesRemparts(jeu, tenter),
+    ...methodesRoutes(jeu, tenter),
+    ...methodesMer(jeu, tenter),
+    ...methodesEntrepots(jeu, tenter),
     ...methodesLieux(jeu),
     ...methodesEres(jeu),
     ...methodesArmee(jeu),

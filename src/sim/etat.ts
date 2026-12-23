@@ -11,7 +11,7 @@
 import { MAP_SIZE, MAX_ADDED_SITES, RES_COUNT, SiteKind, TERRAIN_COUNT, TILE_COUNT, Terrain } from '../contracts';
 import type {
   BalanceConfig, BattleApi, BuildingStore, CheatState, Effect, EraMode, EraSpawner, GameData, GameState, GoldBreakdown,
-  Rank, SimEvents, WorldData,
+  Flow, Enceinte, Rank, RecipeDef, ShipId, SimEvents, WorldData,
 } from '../contracts';
 
 /** Emplacement de bâtiment libre. */
@@ -21,9 +21,47 @@ export const LIBRE = 255;
 export type Etat = { -readonly [K in keyof GameState]: GameState[K] };
 
 /**
+ * Combinaison d'un entrepôt à un niveau donné : recette ou mélange générique.
+ * Une seule par (ressources, niveau) dans une partie. `e` est son efficacité : la même
+ * pour tous les entrepôts qui la portent, puisqu'ils réservent les mêmes ressources.
+ */
+export interface Combo {
+  /** code des ressources × 8 + niveau. */
+  cle: number;
+  code: number;
+  niveau: number;
+  ressources: number[];
+  /** null = bonus générique. */
+  recette: RecipeDef | null;
+  royaume: boolean;
+  /** Effets au niveau de l'entrepôt, à pleine efficacité. */
+  effets: Effect[];
+  /** Bonus de production (or des commerces compris) et de consommation, par type de bâtiment. */
+  prod: Float64Array;
+  conso: Float64Array;
+  /** Effets de rayon sur les villages et l'impôt. */
+  orVillages: number;
+  croissance: number;
+  impots: number;
+  /** Effets de royaume qui agissent sur les multiplicateurs locaux et la capacité maritime. */
+  voisinage: number;
+  capacite: number;
+  e: number;
+}
+
+/** Part d'un groupe touchée par une combinaison de rayon. */
+export interface Touche {
+  combo: Combo;
+  nombre: number;
+  poids: number;
+  conso: number;
+}
+
+/**
  * Agrégat de tous les bâtiments qui se comportent pareil face aux pénuries :
  * même type, même mode, même niveau si le type a des `levelDefs`, même zone
- * (0 = continent du château ; sinon numéro de l'île, pour la capacité maritime).
+ * (0 = continent du château ; sinon numéro de l'île, pour la capacité maritime),
+ * mêmes ressources assignées pour un entrepôt.
  */
 export interface Groupe {
   cle: number;
@@ -32,11 +70,15 @@ export interface Groupe {
   /** Niveau (1..) si le type a des levelDefs, sinon 0. */
   palier: number;
   zone: number;
+  produits: Flow[];
+  besoins: Flow[];
   nombre: number;
-  /** Somme des niveaux : poids de la consommation. */
-  niveaux: number;
-  /** Somme des poids de production (niveau × multiplicateur local × route). */
+  /** Poids de la consommation : somme des niveaux (ou nombre, avec des levelDefs). */
+  conso: number;
+  /** Somme des poids de production (niveau × gisement × voisinage × route), sans les recettes. */
   poids: number;
+  /** Recettes de rayon qui touchent une partie du groupe, triées par clé. */
+  touches: Touche[];
   /** Efficacité 0..1 calculée par debits.ts. */
   efficacite: number;
 }
@@ -50,10 +92,42 @@ export interface Stats {
   lieuxSoudoyes: number;
 }
 
+/** Entrepôt dont la combinaison est active. */
+export interface EntrepotActif {
+  id: number;
+  tile: number;
+  combo: Combo;
+}
+
+export interface RouteMer {
+  id: number;
+  depuis: number; // port
+  vers: number; // port ou -1
+  tile: number; // arrivée
+  bateau: ShipId;
+  niveau: number;
+  trajet: Int32Array;
+}
+
+/** Croissance d'un village : `avance` secondes acquises à la date `depuis`, puis `vitesse` par seconde. */
+export interface Croissance {
+  avance: number;
+  depuis: number;
+  vitesse: number;
+}
+
 /** Multiplicateurs tirés des effets, recalculés seulement quand les effets changent. */
 export interface Multiplicateurs {
-  prod: Float64Array; // par type de bâtiment
-  conso: Float64Array; // par type de bâtiment
+  /** Par type de bâtiment, SANS les recettes de royaume (debits.ts les ajoute selon leur efficacité). */
+  prod: Float64Array;
+  conso: Float64Array;
+  voisinageBase: number;
+  capaciteBase: number;
+  /** Rayon des entrepôts, en cases. */
+  rayonEntrepot: number;
+  /** Vitesse de croissance des villages. */
+  croissance: number;
+  coutRoutes: number;
   coutCases: number;
   coutBatiments: number;
   coutAmeliorations: number;
@@ -78,6 +152,10 @@ export interface Jeu {
   readonly investi: Float64Array;
   /** Voisins compatibles comptés, non plafonnés. */
   readonly voisins: Uint16Array;
+  /** Gisement × voisinage, sans les recettes. */
+  readonly multBase: Float32Array;
+  /** Combinaisons de rayon qui touchent chaque bâtiment (absent = aucune). */
+  readonly touches: Map<number, Combo[]>;
   /** Poids de production inscrit dans le groupe (en float32 : les sommes restent exactes, donc sans dérive). */
   readonly poids: Float32Array;
   /** Tous les emplacements d'index inférieur sont occupés. */
@@ -105,8 +183,53 @@ export interface Jeu {
   // ── Lieux ──
   readonly lieuxParGenre: Int32Array;
   readonly lieuxAcquis: Int32Array;
-  /** Villages reliés, par niveau 1..5 (phase 2). */
-  readonly villagesParNiveau: Int32Array;
+  /** Villages acquis (ids triés), et parmi eux combien sont reliés. */
+  villages: number[];
+  villagesRelies: number;
+  readonly croissances: Map<number, Croissance>;
+  /** Date du prochain village qui grandit. */
+  prochaineCroissance: number;
+  readonly touchesVillages: Map<number, Combo[]>;
+
+  // ── Réseau ──
+  readonly casesRoute: Set<number>;
+  /** Cases de route reliées, par niveau 1..3. */
+  readonly routesReliees: Int32Array;
+  /** Bâtiments reliés (hors remparts). */
+  batimentsRelies: number;
+  /** Têtes de pont atteintes par le réseau (cases sans route). */
+  readonly tetesReliees: Set<number>;
+
+  // ── Entrepôts ──
+  readonly combos: Map<number, Combo>;
+  readonly idsEntrepots: Set<number>;
+  entrepots: EntrepotActif[];
+  /** Combinaisons de royaume retenues (une par recette). */
+  royaux: Combo[];
+  /** Toutes les combinaisons en service, une fois chacune. */
+  combosActifs: Combo[];
+  /** Entrepôts à répercuter sur leurs environs (cases). */
+  readonly centresSales: Set<number>;
+  readonly recettesFaites: Set<string>;
+  /** Impôt par minute touché par chaque combinaison de rayon qui agit dessus. */
+  impotsLocaux: { combo: Combo; base: number }[];
+
+  // ── Mer ──
+  readonly routesMer: Map<number, RouteMer>;
+  prochaineRouteMer: number;
+  /** Portée déjà explorée autour de chaque port (par case). */
+  readonly portees: Map<number, number>;
+  /** Capacité des routes de chaque île, avant l'effet 'shipCapacity'. */
+  readonly capaciteIles: Map<number, number>;
+  /** Production nominale et ratio de chaque île. */
+  readonly iles: Map<number, { produit: number; capacite: number; ratio: number }>;
+  /** Masse de terre du château. */
+  readonly masse: number;
+  readonly nbIles: number;
+
+  // ── Remparts ──
+  enceintes: Enceinte[];
+  readonly enceinteDe: Map<number, number>;
 
   // ── Débits ──
   readonly produit: Float64Array;
@@ -128,7 +251,12 @@ export interface Jeu {
   readonly mult: Multiplicateurs;
 
   // ── Drapeaux ──
-  readonly sale: { effets: boolean; debits: boolean; or: boolean; taille: boolean };
+  readonly sale: {
+    effets: boolean; debits: boolean; or: boolean; taille: boolean;
+    reseau: boolean; entrepots: boolean; impots: boolean; mer: boolean; enceintes: boolean;
+  };
+  /** Efficacités des recettes de royaume au dernier calcul des effets. */
+  signatureRoyaux: string;
 
   // ── Événements ──
   readonly fil: Fil[];
@@ -142,6 +270,7 @@ export interface Jeu {
   readonly marque: Int32Array;
   generation: number;
   readonly prixTampon: Float64Array;
+  readonly avantTampon: Int32Array;
 }
 
 export function nouvelOr(): GoldBreakdown {
@@ -180,7 +309,12 @@ export function nouveauJeu(monde: WorldData, data: GameData, deps: Jeu['deps']):
   const lieuxParGenre = new Int32Array(8);
   for (const s of monde.sites) lieuxParGenre[s.kind]++;
   let conquerables = 0;
-  for (let i = 0; i < TILE_COUNT; i++) if (monde.terrain[i] !== Terrain.Mer) conquerables++;
+  const masses = new Set<number>();
+  for (let i = 0; i < TILE_COUNT; i++) {
+    if (monde.terrain[i] === Terrain.Mer) continue;
+    conquerables++;
+    masses.add(monde.landmass[i]);
+  }
 
   const cheat: CheatState = { enabled: false, infiniteGold: false, autoWin: false, raidsOff: false };
   const etat: Etat = {
@@ -215,6 +349,8 @@ export function nouveauJeu(monde: WorldData, data: GameData, deps: Jeu['deps']):
     etat, monde, data, bal: data.balance, deps,
     investi: new Float64Array(TILE_COUNT),
     voisins: new Uint16Array(TILE_COUNT),
+    multBase: new Float32Array(TILE_COUNT),
+    touches: new Map(),
     poids: new Float32Array(TILE_COUNT),
     premierLibre: 0,
     nbBatiments: 0,
@@ -229,7 +365,32 @@ export function nouveauJeu(monde: WorldData, data: GameData, deps: Jeu['deps']):
     tetesDePont: new Set(),
     lieuxParGenre,
     lieuxAcquis: new Int32Array(8),
-    villagesParNiveau: new Int32Array(6),
+    villages: [],
+    villagesRelies: 0,
+    croissances: new Map(),
+    prochaineCroissance: Infinity,
+    touchesVillages: new Map(),
+    casesRoute: new Set(),
+    routesReliees: new Int32Array(4),
+    batimentsRelies: 0,
+    tetesReliees: new Set(),
+    combos: new Map(),
+    idsEntrepots: new Set(),
+    entrepots: [],
+    royaux: [],
+    combosActifs: [],
+    centresSales: new Set(),
+    recettesFaites: new Set(),
+    impotsLocaux: [],
+    routesMer: new Map(),
+    prochaineRouteMer: 1,
+    portees: new Map(),
+    capaciteIles: new Map(),
+    iles: new Map(),
+    masse: monde.landmass[monde.startY * MAP_SIZE + monde.startX],
+    nbIles: masses.size - 1,
+    enceintes: [],
+    enceinteDe: new Map(),
     produit: new Float64Array(RES_COUNT),
     utilise: new Float64Array(RES_COUNT),
     ratio: new Float64Array(RES_COUNT).fill(1),
@@ -243,10 +404,12 @@ export function nouveauJeu(monde: WorldData, data: GameData, deps: Jeu['deps']):
     deblocages: new Set(),
     mult: {
       prod: new Float64Array(nbTypes).fill(1), conso: new Float64Array(nbTypes).fill(1),
+      voisinageBase: 1, capaciteBase: 1, rayonEntrepot: data.balance.warehouseRadius, croissance: 1, coutRoutes: 1,
       coutCases: 1, coutBatiments: 1, coutAmeliorations: 1, coutRecherches: 1,
       voisinage: 1, rayonAutorite: 0, puissanceAutorite: 1, brouillard: data.balance.fogRadius,
     },
-    sale: { effets: true, debits: true, or: true, taille: true },
+    sale: { effets: true, debits: true, or: true, taille: true, reseau: true, entrepots: true, impots: true, mer: true, enceintes: true },
+    signatureRoyaux: '',
     fil: [],
     enDistribution: false,
     ecouteurs: new Map(),
@@ -255,6 +418,7 @@ export function nouveauJeu(monde: WorldData, data: GameData, deps: Jeu['deps']):
     marque: new Int32Array(TILE_COUNT),
     generation: 0,
     prixTampon: new Float64Array(TILE_COUNT),
+    avantTampon: new Int32Array(TILE_COUNT),
   };
 }
 

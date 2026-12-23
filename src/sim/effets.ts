@@ -1,6 +1,11 @@
 /**
- * Système d'effets : la somme des Effect actifs (rangs, recherches, légendes ;
- * les recettes de royaume, Ères et reliques s'ajouteront dans `rassembler`).
+ * Système d'effets : la somme des Effect actifs (rangs, recherches, légendes,
+ * recettes de royaume ; les Ères et reliques s'ajouteront dans `rassembler`).
+ *
+ * Deux temps, car une recette de royaume vaut selon l'efficacité de son
+ * entrepôt, qui dépend des débits, qui dépendent des effets : `preparerEffets`
+ * calcule ce dont les débits ont besoin, sans ces recettes ; debits.ts les y ajoute
+ * lui-même ; `recalculerEffets` fait ensuite la liste complète pour tout le reste.
  *
  * Choix : les valeurs d'un même genre s'additionnent (contrat). Un bâtiment
  * reçoit une seule fois chaque effet dont la cible est '*', son id ou une de ses
@@ -14,7 +19,7 @@ import { SiteKind, SiteState } from '../contracts';
 import type { BuildingDef, Effect } from '../contracts';
 import type { Jeu } from './etat';
 
-const PLANCHER = 0.1;
+export const PLANCHER = 0.1;
 
 function rassembler(jeu: Jeu): Effect[] {
   const { data, etat, monde } = jeu;
@@ -66,9 +71,9 @@ export function sommeEffets(jeu: Jeu, kind: Effect['kind'], target?: string): nu
   return v;
 }
 
-function sommePourType(jeu: Jeu, kind: 'prodMult' | 'upkeepMult', def: BuildingDef): number {
+export function sommePourType(effets: Effect[], kind: 'prodMult' | 'upkeepMult', def: BuildingDef): number {
   let v = 0;
-  for (const e of jeu.effets) {
+  for (const e of effets) {
     if (e.kind === kind && (e.target === '*' || e.target === def.id || def.tags.includes(e.target))) v += e.value;
   }
   return v;
@@ -80,24 +85,41 @@ export function multCout(jeu: Jeu, target: Extract<Effect, { kind: 'costMult' }>
   return reduit(sommeEffets(jeu, 'costMult', target));
 }
 
-/** Refait la liste des effets et tous les multiplicateurs qui en dépendent. */
+function additionner(l: Effect[], kind: Effect['kind']): number {
+  let v = 0;
+  for (const e of l) if (e.kind === kind && e.kind !== 'unlock') v += e.value;
+  return v;
+}
+
+/** Multiplicateurs de base des débits, sans les recettes de royaume. */
+export function preparerEffets(jeu: Jeu): void {
+  jeu.effets = rassembler(jeu);
+  const m = jeu.mult;
+  for (const d of jeu.data.buildings) {
+    m.prod[d.type] = 1 + sommePourType(jeu.effets, 'prodMult', d);
+    m.conso[d.type] = 1 + sommePourType(jeu.effets, 'upkeepMult', d);
+  }
+  m.voisinageBase = 1 + additionner(jeu.effets, 'adjacencyMult');
+  m.capaciteBase = 1 + additionner(jeu.effets, 'shipCapacity');
+  m.rayonEntrepot = Math.floor(jeu.bal.warehouseRadius + additionner(jeu.effets, 'warehouseRadius'));
+}
+
+/** Refait la liste complète des effets et tous les autres multiplicateurs. */
 export function recalculerEffets(jeu: Jeu): void {
   jeu.effets = rassembler(jeu);
+  for (const c of jeu.royaux) for (const e of c.effets) if (e.kind !== 'unlock') jeu.effets.push({ ...e, value: e.value * c.e });
   jeu.memoEffets.clear();
   jeu.deblocages.clear();
   for (const e of jeu.effets) if (e.kind === 'unlock') jeu.deblocages.add(e.what);
 
   const m = jeu.mult;
-  for (const d of jeu.data.buildings) {
-    m.prod[d.type] = reduit(sommePourType(jeu, 'prodMult', d));
-    m.conso[d.type] = reduit(sommePourType(jeu, 'upkeepMult', d));
-  }
+  m.coutRoutes = multCout(jeu, 'routes');
+  m.croissance = Math.max(PLANCHER, 1 + sommeEffets(jeu, 'villageGrowth'));
   m.coutCases = multCout(jeu, 'cases');
   m.coutBatiments = multCout(jeu, 'batiments');
   m.coutAmeliorations = multCout(jeu, 'ameliorations');
   m.coutRecherches = multCout(jeu, 'recherches');
-  m.voisinage = Math.max(0, 1 + sommeEffets(jeu, 'adjacencyMult'));
-  m.rayonAutorite = sommeEffets(jeu, 'authorityRadius');
+  m.rayonAutorite = Math.floor(sommeEffets(jeu, 'authorityRadius') + 1e-9);
   m.puissanceAutorite = Math.max(0, 1 + sommeEffets(jeu, 'authorityPower'));
-  m.brouillard = jeu.bal.fogRadius + sommeEffets(jeu, 'fogRadius');
+  m.brouillard = Math.floor(jeu.bal.fogRadius + sommeEffets(jeu, 'fogRadius') + 1e-9);
 }

@@ -3,13 +3,14 @@
  * vaut débit × durée. `avancer` découpe donc le pas demandé aux événements, et
  * un pas de 100 s donne le même état que 100 pas de 1 s.
  *
- * Pour brancher une mécanique (croissance d'un village, formation, mission,
+ * Pour brancher une mécanique (voir villages.ts ; plus tard formation, mission,
  * guérison, fin de raid) : ajouter une source à SOURCES. Elle annonce en temps
  * ABSOLU la date de son prochain événement, et le traite quand elle est atteinte.
  */
 import type { Jeu } from './etat';
-import { finir } from './cycle';
+import { finir, perime } from './cycle';
 import { prochainObjectifOr } from './progression';
+import { CROISSANCE } from './villages';
 
 export interface SourceEvenements {
   /** Horloge suivie : temps de jeu (accéléré par la triche) ou temps réel (raids). */
@@ -23,16 +24,17 @@ export interface SourceEvenements {
 export const SOURCES: SourceEvenements[] = [
   // Objectif « amasser de l'or » : validé par `finir` au moment exact où il est atteint.
   { horloge: 'jeu', prochain: prochainObjectifOr, traiter: () => {} },
+  CROISSANCE,
 ];
 
 /** Garde-fou : une source qui ne repousserait pas son événement ne fige pas le jeu. */
 const MAX_IMMOBILES = 10_000;
 
 export function avancer(jeu: Jeu, gameDt: number, realDt: number, sources: readonly SourceEvenements[] = SOURCES): void {
-  const { etat, sale } = jeu;
+  const { etat } = jeu;
   let resteJeu = gameDt > 0 && Number.isFinite(gameDt) ? gameDt : 0;
   let resteReel = realDt > 0 && Number.isFinite(realDt) ? realDt : 0;
-  if (sale.effets || sale.taille || sale.debits || sale.or) finir(jeu);
+  if (perime(jeu)) finir(jeu);
 
   let immobiles = 0;
   while (resteJeu > 0 || resteReel > 0) {

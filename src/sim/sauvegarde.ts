@@ -10,10 +10,11 @@
  * version dans les tests. Un champ ajouté peut rester facultatif (lu avec `??`).
  */
 import { MAP_SIZE, MAX_ADDED_SITES, RES_COUNT, SiteKind, SiteState, TILE_COUNT, TileFlag, WORLD_CONFIG_LIMITS } from '../contracts';
-import type { EraMode, Rank, SaveData, SaveMeta, WorldConfig } from '../contracts';
-import { poser } from './batiments';
+import type { EraMode, Rank, SaveData, SaveMeta, ShipId, WorldConfig } from '../contracts';
+import { existe, poser } from './batiments';
 import { Ecrivain, Lecteur, coderBits, coderValeurs, lireBits, lireValeurs } from './codage';
-import { recalculerEffets } from './effets';
+import { desinscrire, inscrire } from './debits';
+import { preparerEffets, recalculerEffets } from './effets';
 import { LIBRE } from './etat';
 import type { Jeu, Stats } from './etat';
 
@@ -34,6 +35,12 @@ interface CorpsV1 {
   entrepots: number[][];
   lieux: string;
   villages: string;
+  /** Croissance : [id, secondes acquises, date de référence]. */
+  croissances: number[][];
+  recettes: string[];
+  /** Le trajet : première case, puis une direction (0..7) par case suivante. */
+  mer: { id: number; depuis: number; vers: number; tile: number; bateau: ShipId; niveau: number; debut: number; pas: string }[];
+  prochaineRouteMer: number;
   recherches: string[];
   objectifs: string[];
   stats: Stats;
@@ -44,7 +51,7 @@ interface CorpsV1 {
 }
 
 export function enregistrer(jeu: Jeu, slot: string, name: string): SaveData {
-  const { etat, monde } = jeu;
+  const { etat, monde, data } = jeu;
   const b = etat.buildings;
   const e = new Ecrivain();
   const entrepots: number[][] = [];
@@ -73,6 +80,10 @@ export function enregistrer(jeu: Jeu, slot: string, name: string): SaveData {
     entrepots,
     lieux: coderValeurs(etat.siteState),
     villages: coderValeurs(etat.villageLevel),
+    croissances: jeu.villages.map((s) => [s, jeu.croissances.get(s)!.avance, jeu.croissances.get(s)!.depuis]),
+    recettes: data.recipes.filter((r) => jeu.recettesFaites.has(r.id)).map((r) => r.id),
+    mer: [...jeu.routesMer.values()].map(({ trajet, ...r }) => ({ ...r, debut: trajet[0], pas: coderTrajet(trajet) })),
+    prochaineRouteMer: jeu.prochaineRouteMer,
     recherches: [...jeu.recherches],
     objectifs: [...jeu.objectifsFaits],
     stats: { ...jeu.stats },
@@ -93,6 +104,19 @@ export function enregistrer(jeu: Jeu, slot: string, name: string): SaveData {
     version: SAVE_VERSION,
   };
   return { version: SAVE_VERSION, meta, body: corps };
+}
+
+const PAS = [-MAP_SIZE - 1, -MAP_SIZE, -MAP_SIZE + 1, -1, 1, MAP_SIZE - 1, MAP_SIZE, MAP_SIZE + 1];
+function coderTrajet(t: Int32Array): string {
+  let s = '';
+  for (let k = 1; k < t.length; k++) s += PAS.indexOf(t[k] - t[k - 1]);
+  return s;
+}
+function lireTrajet(debut: number, pas: string): Int32Array {
+  const t = new Int32Array(pas.length + 1);
+  t[0] = debut;
+  for (let k = 0; k < pas.length; k++) t[k + 1] = t[k] + PAS[Number(pas[k])];
+  return t;
 }
 
 /** Applique une sauvegarde à un jeu vide. Ne touche pas à la sauvegarde. */
@@ -126,14 +150,21 @@ export function restaurer(jeu: Jeu, brute: SaveData): void {
     const s = monde.sites[i];
     if (!s || v < SiteState.Acquis) return;
     jeu.lieuxAcquis[s.kind]++;
-    if (s.kind === SiteKind.Village && v === SiteState.Relie) jeu.villagesParNiveau[etat.villageLevel[i]]++;
+    if (s.kind === SiteKind.Village) {
+      jeu.villages.push(i);
+      jeu.croissances.set(i, { avance: 0, depuis: etat.gameTime, vitesse: 0 });
+    }
     if (s.kind === SiteKind.Capitale) {
       etat.activeCapitals--;
       if (!s.era) etat.capitalsSubdued++;
     }
   });
+  for (const [s, avance, depuis] of c.croissances ?? []) if (jeu.croissances.has(s)) Object.assign(jeu.croissances.get(s)!, { avance, depuis });
+  for (const id of c.recettes ?? []) if (data.recipes.some((r) => r.id === id)) jeu.recettesFaites.add(id);
+  // Les rayons (Autorité, brouillard) doivent être connus avant de poser les bâtiments. Les
+  // drapeaux restent levés : cycle.ts refera tout, recettes de royaume comprises.
+  preparerEffets(jeu);
   recalculerEffets(jeu);
-  jeu.sale.effets = false;
 
   lireBits(c.vues, TILE_COUNT, (i) => (etat.tileFlags[i] |= TileFlag.Revealed));
   lireBits(c.cases, TILE_COUNT, (i) => {
@@ -145,8 +176,10 @@ export function restaurer(jeu: Jeu, brute: SaveData): void {
   lireValeurs(c.routes, TILE_COUNT, (i, v) => {
     etat.roadLevel[i] = v;
     etat.tileFlags[i] |= TileFlag.Road;
+    jeu.casesRoute.add(i);
   });
 
+  const ressources = new Map(c.entrepots.map(([id, ...res]) => [id, res]));
   const l = new Lecteur(c.batiments);
   for (let id = 0; !l.fini; id++) {
     const type = l.entier() - 1;
@@ -158,8 +191,19 @@ export function restaurer(jeu: Jeu, brute: SaveData): void {
     if (type >= data.buildings.length || tile >= TILE_COUNT || etat.buildingAt[tile] >= 0) continue;
     poser(jeu, type, tile, niveau, mode, id);
     jeu.investi[id] = investi;
+    const res = ressources.get(id);
+    if (!res || !jeu.idsEntrepots.has(id)) continue;
+    desinscrire(jeu, id);
+    etat.buildings.slots.set(res, id * 4);
+    inscrire(jeu, id);
+    jeu.centresSales.add(tile);
   }
-  for (const [id, ...res] of c.entrepots) res.forEach((r, k) => (etat.buildings.slots[id * 4 + k] = r));
+  for (const r of c.mer ?? []) {
+    if (!existe(jeu, r.depuis)) continue;
+    const { debut, pas, ...reste } = r;
+    jeu.routesMer.set(r.id, { ...reste, trajet: lireTrajet(debut, pas) });
+  }
+  jeu.prochaineRouteMer = c.prochaineRouteMer ?? 1;
   jeu.premierLibre = 0;
 }
 

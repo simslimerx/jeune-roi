@@ -1,20 +1,23 @@
 /**
- * Mini-robot : joue 30 minutes de jeu en achetant ce qu'il peut (commerces et
- * leurs chaînes, améliorations, recherches, Autorité, cases). Il joue
+ * Robot : joue 60 minutes de jeu en achetant ce qu'il peut (commerces et leurs
+ * chaînes, améliorations, recherches, Autorité, cases, routes, villages, port et
+ * routes maritimes). Il joue
  * honnêtement, avec la seule interface publique, et décide une fois par seconde.
  * Lancer avec ROBOT=1 pour voir sa courbe et ses achats.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { MAP_SIZE, Res, SiteKind, Terrain, TileFlag } from '../src/contracts';
+import { MAP_SIZE, Res, SiteKind, SiteState, Terrain, TileFlag } from '../src/contracts';
 import type { BuildingDef, GameSim } from '../src/contracts';
 import { DATA } from '../src/data';
 import { generateWorld } from '../src/map/gen';
-import { createGame, recomputeAll } from '../src/sim';
+import { createGame, noyau, recomputeAll } from '../src/sim';
 
 const type = (id: string): number => DATA.buildings.findIndex((d) => d.id === id);
 
-interface Point { min: number; orMin: number; cases: number; plafond: number; population: number; batiments: number; recherches: number; rang: number }
+interface Point { min: number; orMin: number; cases: number; plafond: number; population: number; batiments: number; recherches: number; rang: number; villages: number; relies: number; mer: number }
 interface Partie { sim: GameSim; courbe: Point[]; attenteRobot: number; attentePossible: number; orMinimal: number; achats: number; journal: string[] }
+
+interface Projet { nom: string; prix: number; note: number; agir: () => boolean }
 
 class Robot {
   journal: string[] = [];
@@ -37,14 +40,31 @@ class Robot {
   /** Cases à acheter avant de pouvoir poser ce bâtiment ([] : place libre ; null : terrain pas encore en vue). */
   detour(t: number): number[] | null {
     const cases = this.possedees();
-    if (cases.some((i) => this.libre(t, i))) return [];
+    // Un emplacement trouvé le reste souvent : on le revérifie avant de tout reparcourir.
+    const connu = this.libres.get(t);
+    if (connu !== undefined && this.libre(t, connu)) return [];
+    const trouve = cases.find((i) => this.libre(t, i));
+    if (trouve !== undefined) {
+      this.libres.set(t, trouve);
+      return [];
+    }
     let c = this.acces.get(t);
     if (!c) {
       const { world } = this.sim.state;
-      c = this.chemin((j) => DATA.buildings[t].terrains.includes(world.terrain[j]) && world.siteAt[j] < 0);
+      const d = DATA.buildings[t];
+      c = this.chemin((j) => d.terrains.includes(world.terrain[j]) && world.siteAt[j] < 0 && (!d.needsNavigable || this.auBordDe(j, true)) && (!d.needsWater || this.auBordDe(j, false)));
       this.acces.set(t, c);
     }
     return c.length > 0 ? c : null;
+  }
+  private libres = new Map<number, number>();
+  auBordDe(i: number, navigable: boolean): boolean {
+    const { world } = this.sim.state;
+    for (const dy of [-1, 0, 1]) for (const dx of [-1, 0, 1]) {
+      const j = i + dy * MAP_SIZE + dx;
+      if (world.waterBody[j] > 0 || (!navigable && world.terrain[j] === Terrain.Riviere)) return true;
+    }
+    return false;
   }
   libre(t: number, i: number): boolean {
     const r = this.sim.canBuild(t, i);
@@ -130,9 +150,9 @@ class Robot {
   }
 
   /** Le meilleur projet : une suite d'actions, son prix et son rendement. */
-  projet(): { nom: string; prix: number; note: number; agir: () => boolean } | null {
+  projet(): Projet | null {
     const s = this.sim;
-    const l: { nom: string; prix: number; note: number; agir: () => boolean }[] = [];
+    const l: Projet[] = [];
     const or = s.goldRate();
     const commerces = DATA.buildings.filter((d) => d.category === 'commerce' && s.isBuildingUnlocked(d.type));
     const besoins = (d: BuildingDef): number[] | null => {
@@ -168,27 +188,126 @@ class Robot {
       let gain = 0.0008 * s.researchCost(r.id);
       for (const e of r.effects) {
         if (e.kind === 'goldMult') gain = e.value * (e.source === 'marches' ? or.marches : e.source === 'impots' ? or.impots : 0);
+        if (e.kind === 'unlock' && e.what === 'b:port') gain = 40;
         if (e.kind === 'prodMult') gain = e.value * 0.15 * or.marches;
       }
       l.push({ nom: r.id, prix: s.researchCost(r.id), note: gain / s.researchCost(r.id), agir: () => s.buyResearch(r.id).ok });
     }
-    // Autorité : utile tant qu'elle manque pour le rang suivant.
+    // Autorité : utile tant qu'elle manque pour le rang suivant ; tour ou église, au meilleur prix du point.
     const rang = s.nextRank();
+    // Tant que les cases ou la Population sont loin du compte, l'économie passe d'abord.
+    const proche = !!rang && (rang.def.rank === 1 || (rang.tiles > 0.7 * rang.def.needTiles && rang.population > 0.7 * rang.def.needPopulation));
     if (rang && rang.authority < rang.def.needAuthority) {
-      const t = type('tour');
-      const prevu = new Map<number, number>();
-      const chaine = this.fournir(Res.Pierre, 3, prevu);
-      if (chaine) {
-        const suite = [...chaine, t];
-        l.push({ nom: 'tour', prix: this.prix(suite), note: 1, agir: () => this.batir(suite[0]) });
+      let choix: { suite: number[]; prix: number; points: number } | null = null;
+      for (const id of ['tour', 'eglise', 'manoir']) {
+        const d = DATA.buildings[type(id)];
+        const chaine = s.isBuildingUnlocked(d.type) ? besoins(d) : null;
+        if (!chaine) continue;
+        const suite = [...chaine, d.type];
+        const prix = this.prix(suite);
+        if (!choix || prix / d.authorityScore < choix.prix / choix.points) choix = { suite, prix, points: d.authorityScore };
       }
+      if (choix) l.push({ nom: 'autorite', prix: choix.prix, note: proche ? 0.5 : 0.02, agir: () => this.batir(choix.suite[0]) });
     }
+    if (rang && rang.population < rang.def.needPopulation) {
+      const suite = [type('ferme')];
+      l.push({ nom: 'ferme (Population)', prix: this.prix(suite), note: proche ? 0.15 : 0.02, agir: () => this.batir(suite[0]) });
+    }
+    l.push(...this.projetsVillage(rang ? rang.def.needVillages - rang.villages : 0), ...this.projetsRoutes(), ...this.projetsMer(besoins));
     // Rendement d'abord, avec un malus pour ce qui se ferait trop attendre.
     const attente = (x: { prix: number }): number => Math.max(0, x.prix - s.state.gold) / Math.max(1, or.total);
     const note = (x: { prix: number; note: number }): number => x.note / (1 + attente(x) / 2);
     const possibles = l.filter((x) => Number.isFinite(x.prix));
     possibles.sort((x, y) => note(y) - note(x));
     return possibles[0] ?? null;
+  }
+
+  /** Rejoindre puis relier le village le plus proche. */
+  private villageVise = -1;
+  projetsVillage(manque: number): Projet[] {
+    const s = this.sim;
+    const { world, siteState } = s.state;
+    if (s.state.rank < 1) return [];
+    const depart = world.startY * MAP_SIZE + world.startX;
+    const seuls = s.unlinked().sites;
+    if (seuls.length > 0) {
+      const v = world.sites[seuls[0]];
+      const r = s.routeRoad(depart, v.y * MAP_SIZE + v.x, 1);
+      if (r) return [{ nom: 'relier un village', prix: r.totalCost, note: Math.max(manque > 0 ? 0.3 : 0, 40 / Math.max(1, r.totalCost)), agir: () => s.buildRoad(r.tiles, 1).ok }];
+    }
+    if (this.villageVise < 0 || siteState[this.villageVise] !== SiteState.Vu || !this.detourVillage || this.detourVillage.tiles !== s.state.ownedCount) {
+      const c = this.chemin((j) => world.siteAt[j] >= 0 && world.sites[world.siteAt[j]].kind === SiteKind.Village);
+      this.villageVise = c.length > 0 ? world.siteAt[c[c.length - 1]] : -1;
+      this.detourVillage = { c, tiles: s.state.ownedCount };
+    }
+    const { c } = this.detourVillage!;
+    if (c.length === 0) return [];
+    const q = s.quoteTiles(c);
+    if (q.tiles.length < c.length) return [];
+    const prix = q.totalCost + 10 * c.length;
+    return [{ nom: 'rallier un village', prix, note: Math.max(manque > 0 ? 0.3 : 0, 40 / prix), agir: () => s.buyTiles(c).ok }];
+  }
+  private detourVillage: { c: number[]; tiles: number } | null = null;
+
+  /** Relier les bâtiments : +10 % de production chacun. Revu toutes les 20 s de jeu. */
+  private liens: { t: number; l: Projet[] } = { t: -99, l: [] };
+  projetsRoutes(): Projet[] {
+    const s = this.sim;
+    if (s.state.rank < 1) return [];
+    if (s.state.gameTime - this.liens.t < 20) return this.liens.l;
+    const [lien] = s.proposeLinks(1, 20).links.filter((x) => x.tiles.length > 0).sort((a, b) => b.buildings / b.cost - a.buildings / a.cost);
+    this.liens = {
+      t: s.state.gameTime,
+      l: lien ? [{ nom: `relier ${lien.buildings} bâtiments`, prix: lien.cost, note: (3 * lien.buildings) / lien.cost, agir: () => {
+        this.liens = { t: -99, l: [] };
+        return s.buildRoad(lien.tiles, 1).ok;
+      } }] : [],
+    };
+    return this.liens.l;
+  }
+
+  /** Un port, puis la route la plus rentable vers une côte découverte. */
+  private routesVues = new Map<number, { tile: number; cost: number; or: number } | null>();
+  projetsMer(besoins: (d: BuildingDef) => number[] | null): Projet[] {
+    const s = this.sim;
+    const d = DATA.buildings[type('port')];
+    if (!s.isBuildingUnlocked(d.type)) return [];
+    const { world, tileFlags } = s.state;
+    const b = s.state.buildings;
+    const l: Projet[] = [];
+    let ports = 0;
+    for (let id = 0; id < b.count; id++) {
+      if (b.type[id] !== d.type) continue;
+      ports++;
+      if (s.portFreeRoutes(id) === 0) continue;
+      const cle = id * 100 + s.portFreeRoutes(id);
+      if (!this.routesVues.has(cle)) {
+        const px = b.tile[id] % MAP_SIZE;
+        const py = Math.floor(b.tile[id] / MAP_SIZE);
+        let mieux: { tile: number; cost: number; or: number } | null = null;
+        const c: number[] = [];
+        for (let y = Math.max(0, py - 45); y <= Math.min(MAP_SIZE - 1, py + 45); y++) for (let x = Math.max(0, px - 45); x <= Math.min(MAP_SIZE - 1, px + 45); x++) {
+          const i = y * MAP_SIZE + x;
+          if ((x + y) % 5 === 0 && tileFlags[i] & TileFlag.Revealed && world.waterBody[i] === 0 && world.terrain[i] !== Terrain.Riviere && this.auBordDe(i, true)) c.push(i);
+        }
+        for (const i of c) {
+          const q = s.quoteSeaRoute(id, i, 'barque');
+          if (q.ok && (!mieux || q.goldPerMin / q.cost > mieux.or / mieux.cost)) mieux = { tile: i, cost: q.cost, or: q.goldPerMin };
+        }
+        this.routesVues.set(cle, mieux);
+      }
+      const m = this.routesVues.get(cle);
+      if (m) l.push({ nom: 'route maritime', prix: m.cost, note: Math.max(m.or / m.cost, s.seaRoutes().length === 0 ? 0.1 : 0), agir: () => s.openSeaRoute(id, m.tile, 'barque').ok });
+    }
+    if (ports < 3) {
+      const chaine = besoins(d);
+      if (chaine) {
+        const suite = [...chaine, d.type];
+        const prix = this.prix(suite);
+        l.push({ nom: 'port', prix, note: ports === 0 ? 0.08 : 60 / prix, agir: () => this.batir(suite[0]) });
+      }
+    }
+    return l;
   }
 
   /** Pose un bâtiment, en achetant d'abord le chemin vers un terrain qui convient s'il le faut. */
@@ -268,27 +387,28 @@ function jouer(minutes: number, sim: GameSim): Partie {
     attenteRobot = Math.max(attenteRobot, t - dernierAchat);
     attentePossible = Math.max(attentePossible, t - dernierPossible);
     orMinimal = Math.min(orMinimal, sim.goldRate().total);
-    if ([1, 2, 5, 10, 15, 20, 25, 30].includes(t / 60)) {
+    if ([1, 5, 10, 15, 20, 30, 45, 60].includes(t / 60)) {
       courbe.push({
         min: t / 60, orMin: Math.round(sim.goldRate().total), cases: s.ownedCount, plafond: s.tileCap, population: s.population,
         batiments: sim.summary().buildings, recherches: sim.researchCount(), rang: s.rank,
+        villages: sim.connectedVillages(), relies: noyau(sim).batimentsRelies, mer: sim.seaRoutes().length,
       });
     }
   }
   return { sim, courbe, attenteRobot, attentePossible, orMinimal, achats: robot.achats, journal: robot.journal };
 }
 
-describe('robot : 30 minutes de jeu', () => {
+describe('robot : 60 minutes de jeu', () => {
   let p: Partie;
   beforeAll(() => {
     const monde = generateWorld({ seed: 42, villages: 400, camps: 60, capitals: 8 });
-    p = jouer(30, createGame(monde, DATA));
+    p = jouer(60, createGame(monde, DATA));
     if (process.env.ROBOT) {
       console.table(p.courbe);
       console.log({ attenteRobot: p.attenteRobot, attentePossible: p.attentePossible, orMinimal: p.orMinimal, achats: p.achats });
       console.log(p.journal.join(' | '));
     }
-  }, 120_000);
+  }, 300_000);
 
   it('a toujours un achat possible en moins de 60 s', () => {
     expect(p.attentePossible).toBeLessThanOrEqual(60);
@@ -306,8 +426,10 @@ describe('robot : 30 minutes de jeu', () => {
     for (const c of p.courbe) expect(c.cases).toBeLessThan(c.plafond * 0.8);
   });
 
-  it('monte au rang Village et finit sans dérive des totaux', () => {
-    expect(p.sim.state.rank).toBeGreaterThanOrEqual(1);
+  it('passe Bourg, relie des villages, ouvre un port, et finit sans dérive des totaux', () => {
+    expect(p.sim.state.rank).toBeGreaterThanOrEqual(2);
+    expect(p.sim.connectedVillages()).toBeGreaterThanOrEqual(2);
+    expect(p.sim.seaRoutes().length).toBeGreaterThanOrEqual(1);
     expect(recomputeAll(p.sim)).toEqual([]);
   });
 });

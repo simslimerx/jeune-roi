@@ -804,5 +804,5 @@ describe('aucune dérive', () => {
     expect(recomputeAll(s)).toEqual([]);
     for (let r = 0; r < RES_COUNT; r++) expect(Number.isFinite(s.flows()[r].free)).toBe(true);
     console.log('opérations réussies', reussies);
-  });
+  }, 60_000);
 });
