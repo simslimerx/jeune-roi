@@ -5,27 +5,42 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Le Jeune Roi : planche de style</title>
     <style>
-      body { margin: 0; background: #f0dfb4; color: #2a1a10; font-family: Georgia, 'Times New Roman', serif; }
+      body { margin: 0; background: #ecd9ac; color: #2a1a10; font-family: Georgia, 'Times New Roman', serif; }
       main { max-width: 1200px; margin: 0 auto; padding: 16px; }
       h1 { margin: 0 0 8px; font-size: 2rem; }
-      h2 { margin: 28px 0 4px; font-size: 1.35rem; border-bottom: 2px solid #b07d1c; }
+      h2 { margin: 32px 0 4px; font-size: 1.35rem; border-bottom: 2px solid #9c6c1c; }
+      h3 { margin: 0 0 6px; font-size: 1.1rem; flex: 0 0 100%; box-sizing: border-box; }
       p { margin: 6px 0 10px; }
       img, canvas { display: block; }
+      small { font-size: 0.8rem; line-height: 1.2; }
       .defile { overflow-x: auto; }
       .rang { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
-      .terrains, .objets, .murs { display: grid; grid-template-columns: repeat(auto-fill, minmax(276px, 1fr)); gap: 14px; }
-      .carte { background: #f8ecca; border: 1px solid #c9ab6e; border-radius: 6px; padding: 8px; min-width: 0; }
-      .carte .rang { gap: 4px; }
-      .pose { position: relative; display: inline-block; }
-      .murs { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+      .rang.bas { align-items: flex-end; }
+      .rang.large { gap: 16px; }
+      figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; min-width: 0; }
+      figcaption { font-weight: bold; }
+      .niveaux { display: flex; flex-wrap: wrap; justify-content: space-around; align-items: center; gap: 6px 10px; background: #f6e9c8; border: 1px solid #c9ab6e; border-radius: 6px; padding: 10px; margin: 10px 0; }
+      .niveaux figure { flex: 1 1 0; }
+      .fleche { font-size: 1.8rem; color: #9c6c1c; }
+      .cartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 284px), 1fr)); gap: 14px; }
+      .cartes.murs { grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); }
+      .carte { background: #f6e9c8; border: 1px solid #c9ab6e; border-radius: 6px; padding: 8px; min-width: 0; }
+      .motifs { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 2px; padding: 4px; margin-top: 6px; }
+      .pose { display: inline-block; }
       .pastilles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
       .pastille { display: flex; align-items: center; gap: 8px; }
       .pastille i { width: 34px; height: 26px; border: 1px solid #2a1a10; border-radius: 4px; flex: none; }
-      .plat { width: 340px; image-rendering: pixelated; }
+      .plat { image-rendering: pixelated; }
       .icones { padding: 8px; border-radius: 6px; }
-      .icones.clair { background: #f8ecca; }
+      .icones.clair { background: #f6e9c8; }
       .icones.sombre { background: #2b2118; }
-      .atlas { max-width: 100%; background: #b9a888; }
+      .atlas { max-width: 100%; background: #a9a878; }
+      @media (max-width: 700px) {
+        .niveaux { padding: 6px 2px; gap: 4px 0; }
+        .niveaux figure { flex-basis: 28%; }
+        .niveaux .rang { justify-content: center; }
+        .fleche { font-size: 0.8rem; }
+      }
     </style>
   </head>
   <body>

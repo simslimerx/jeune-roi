@@ -5,15 +5,15 @@ export const ENCRE = '#2a1a10';
 
 /** Couleurs des dessins : une faute de nom se voit à la compilation. */
 export const C = {
-  or: '#e8b93c', orClair: '#ffe08a', orSombre: '#b07d1c',
-  parchemin: '#f0dfb4', parcheminSombre: '#d5b981', terre: '#c49a62',
-  azur: '#2c62b8', azurClair: '#5b93e0', gueules: '#b92f28', gueulesClair: '#e0594a',
-  sinople: '#2f7a3e', pourpre: '#6d3b8f', tuile: '#c4512d', tuileSombre: '#96381f',
-  chaume: '#dba83f', chaumeSombre: '#b07f27',
-  bois: '#9a6233', boisClair: '#dca763', boisSombre: '#6b4022',
-  pierre: '#cbc6ba', pierreClair: '#e6e2d6', pierreSombre: '#8f8a84',
-  acier: '#c3ced8', acierSombre: '#8493a3', peau: '#eebc8c', blanc: '#fbf5e4',
-  eau: '#4a9fd6', eauClair: '#a5dcf3', celeste: '#8f6bff', celesteClair: '#d3c4ff',
+  or: '#dba638', orClair: '#ffe08a', orSombre: '#9c6c1c',
+  parchemin: '#ecd9ac', parcheminSombre: '#cdb07a', terre: '#b08b5c',
+  azur: '#34609c', azurClair: '#6b97cf', gueules: '#a83a2c', gueulesClair: '#cf6450',
+  sinople: '#47763f', pourpre: '#6a4480', tuile: '#b3563a', tuileSombre: '#84382a',
+  chaume: '#c9a04e', chaumeSombre: '#94702f',
+  bois: '#8a5f39', boisClair: '#bf925a', boisSombre: '#5a3b22',
+  pierre: '#b5ae9f', pierreClair: '#d2cab6', pierreSombre: '#7f7a74',
+  ardoise: '#4b6a92', acier: '#aebac6', acierSombre: '#6f7f90', peau: '#e2b083', blanc: '#f3ead2',
+  eau: '#3f8bb0', eauClair: '#bfe3ea', celeste: '#8a6cf0', celesteClair: '#d3c4ff',
 } as const;
 
 /** Palette nommée, exposée à l'interface. 'fond', 'or' et 'texte' sont des clés stables. */
@@ -33,17 +33,17 @@ export const TERRAIN_NOMS = [
 
 /** Couleur plate par terrain (index = Terrain) : fond de la tuile, zoom éloigné, mini-carte. */
 export const TERRAIN_COULEURS = [
-  0x1d4a80, // mer : bleu profond
-  0xf0dca4, // côte : sable
-  0x2c97aa, // lac : bleu canard
-  0x7cc6ec, // rivière : bleu clair
-  0xd9d673, // plaine : vert-jaune clair
-  0x86c257, // prairie : vert tendre
-  0x2f6a35, // forêt : vert sombre
-  0xb87c42, // colline : ocre-brun
-  0x9a9ba4, // montagne : gris roche
-  0x6c7a5e, // marais : vert-gris terne
-  0x3b84d0, // fleuve : bleu franc
+  0x23527e, // mer : bleu profond
+  0xe4d09c, // côte : sable
+  0x3a93a3, // lac : bleu canard
+  0x85c4e0, // rivière : bleu clair
+  0xccc566, // plaine : vert-jaune clair
+  0x86b355, // prairie : vert tendre
+  0x3c6839, // forêt : vert sombre
+  0xa87f4c, // colline : brun sec
+  0x98978f, // montagne : gris-vert rocheux
+  0x67735a, // marais : vert-gris terne
+  0x4488c6, // fleuve : bleu franc
 ] as const;
 
 /** 20 royaumes rivaux, teintes et clartés bien écartées ; le joueur est en or. */
