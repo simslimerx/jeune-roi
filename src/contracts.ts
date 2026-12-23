@@ -403,6 +403,21 @@ export interface BuildingDef {
   guardRadius: number;
   /** Maximum d'exemplaires (0 = illimité). Le château : 1. */
   limit: number;
+  /**
+   * Remparts : 'mur' (segment, se raccorde seul aux voisins), 'porte' (laisse
+   * passer une route : la case compte comme une route), 'tour' (tour de rempart,
+   * pour les coins). null pour les autres bâtiments. Les trois ont 3 niveaux :
+   * 1 palissade en bois, 2 mur de pierre, 3 muraille fortifiée.
+   */
+  wall: 'mur' | 'porte' | 'tour' | null;
+  /** Places de troupes (en groupes, fractions permises : 0.25 par segment) au niveau 1 ; × wallSlotsLevelMult[niveau]. L'enceinte arrondit la somme vers le bas, 1 au minimum. */
+  garrisonSlots: number;
+  /**
+   * Si défini, remplace cost/consumes niveau par niveau (index 0 = niveau 1).
+   * Sert aux remparts : planches, puis pierre, puis pierre + briques + fer.
+   * `unlock` : clé d'Effect unlock exigée pour ce niveau (ex. 'f:mur-pierre'), ou null.
+   */
+  levelDefs: { key: string; cost: number; consumes: Flow[]; unlock: string | null }[] | null;
 }
 
 // ───────────────────── Entrepôts et recettes ─────────────────────
@@ -539,6 +554,13 @@ export interface BattleSetup {
   autoWin: boolean;
   /** Lieu attaqué, ou -1 pour un raid. */
   siteId: number;
+  /**
+   * Défense d'un raid derrière un rempart : il apparaît dans la bataille avec
+   * les troupes déjà en place. `onWall` = index dans `player` des groupes postés
+   * (ils commencent sur le mur ; les archers y gagnent portée et protection selon
+   * BalanceConfig.wallBattle). null s'il n'y a pas de rempart.
+   */
+  rampart: { level: number; segments: number; gates: number; towers: number; onWall: number[] } | null;
 }
 
 export interface BattleResult {
@@ -561,6 +583,39 @@ export interface ArmySlot {
   unit: UnitId;
   /** 0..1 ; remonte seul avec le temps de jeu. */
   strength: number;
+  /** Enceinte où le groupe est posté (id), ou -1 s'il est dans l'armée disponible. */
+  post: number;
+}
+
+/** Unités qui peuvent tenir un rempart. */
+export const WALL_UNITS: UnitId[] = ['lancier', 'archer', 'epeiste'];
+
+/**
+ * Enceinte : ensemble de remparts, portes et tours reliés (4 voisins). Elle se
+ * gère d'un seul panneau. Recalculée quand un rempart est posé ou démoli ; l'id
+ * est stable tant que l'enceinte contient sa case d'index le plus petit.
+ */
+export interface Enceinte {
+  id: number;
+  /** Cases des segments, portes et tours. */
+  tiles: Int32Array;
+  segments: number;
+  gates: number;
+  towers: number;
+  /** Niveau le plus bas parmi ses éléments (1..3) : c'est lui qui compte en défense. */
+  level: number;
+  /** Places de troupes (groupes). */
+  slots: number;
+  /** Index des ArmySlot postés ici. */
+  posted: number[];
+  /** Vrai si elle enferme une zone (aucun chemin de l'intérieur vers l'extérieur sans traverser un mur ; l'eau et le bord de carte ne ferment pas). */
+  closed: boolean;
+  /** Si fermée : le château est dedans ? quels villages (ids de lieu) ? combien de cases ? */
+  enclosesCastle: boolean;
+  enclosedVillages: number[];
+  enclosedTiles: number;
+  /** Points d'Autorité donnés (enceinte fermée autour du château ou d'un village). */
+  authorityBonus: number;
 }
 
 // ─────────────────────── Lieux : état en jeu ───────────────────────
@@ -644,6 +699,19 @@ export interface BalanceConfig {
   routesPerPortLevel: number;
   /** Butin en or à la soumission (bataille ou or), × tier. */
   lootGold: { camp: number; fort: number; capitale: number };
+  /** Remparts : multiplicateur de places par niveau (index 0 = niveau 1). */
+  wallSlotsLevelMult: number[];
+  /** Rayon (cases) autour d'un rempart garni qui compte comme zone protégée ; l'intérieur d'une enceinte fermée l'est toujours. */
+  wallProtectRadius: number;
+  /** Raids visant une zone protégée : chance multipliée par (1 − wallRaidReduction[niveau-1]). */
+  wallRaidReduction: number[];
+  /** Chance en plus (par groupe posté, plafonnée) que la garnison règle seule un raid ; un raid de tier <= wallAutoTier[niveau-1] est toujours repoussé s'il y a au moins un groupe posté. */
+  wallGarrisonOddsPerGroup: number;
+  wallAutoTier: number[];
+  /** Points d'Autorité d'une enceinte fermée, par niveau : autour du château, autour d'un village. */
+  wallAuthority: { chateau: number[]; village: number[] };
+  /** En bataille, par niveau : PV du mur, bonus de portée et réduction de dégâts des archers postés. */
+  wallBattle: { pv: number[]; porteeArchers: number[]; protection: number[] };
   /** Raids : en secondes de TEMPS RÉEL de jeu actif. */
   raidGraceSec: number; // 3600
   raidMinIntervalSec: number;
@@ -817,6 +885,8 @@ export interface RaidInfo {
   secondsLeft: number;
   /** Chance (0..1) que la garnison repousse le raid seule. */
   garrisonOdds: number;
+  /** Enceinte qui protège la case visée, ou -1. */
+  enceinteId: number;
 }
 
 export interface ObjectiveStatus {
@@ -850,6 +920,8 @@ export interface SimEvents {
   raidResolved: { id: number; repelled: boolean; tile: TileIndex };
   capitalSubdued: { siteId: number; remaining: number };
   seaRoutesChanged: {};
+  /** Remparts posés ou démolis, troupes postées ou retirées. */
+  enceintesChanged: {};
   treasureFound: { siteId: number; gold: number };
   /** Un cratère vient d'être révélé par le brouillard : afficher son récit (legendId = index du récit). */
   craterFound: { siteId: number; legendId: number };
@@ -957,6 +1029,27 @@ export interface GameSim {
   /** Multiplicateur local qu'aurait ce bâtiment sur cette case (aperçu du voisinage). */
   previewLocalMult(type: number, tile: TileIndex): number;
   maxLevel(type: number): number;
+
+  // Remparts
+  /**
+   * Devis d'une ligne de remparts (tracée en glissant) au niveau voulu. Les cases
+   * déjà murées d'un niveau inférieur sont améliorées ; celles portant une route
+   * deviennent une porte ; les autres cases occupées sont ignorées.
+   */
+  quoteWall(tiles: ArrayLike<number>, level: number): { tiles: Int32Array; gates: number; totalCost: number; affordable: boolean; missingFlows: Flow[] };
+  buildWall(tiles: ArrayLike<number>, level: number): Result<{ built: number; cost: number }>;
+  /** Niveau de rempart le plus haut débloqué (0 si aucun). */
+  maxWallLevel(): number;
+  enceintes(): Enceinte[];
+  /** Enceinte à laquelle appartient cette case, ou -1. */
+  enceinteAt(tile: TileIndex): number;
+  /** Poste un groupe de l'armée (lancier, archer ou épéiste) sur une enceinte. */
+  postGroup(slot: number, enceinteId: number): Result;
+  /** Retrait instantané et gratuit. */
+  recallGroup(slot: number): Result;
+  recallAll(enceinteId: number): Result;
+  /** Remplit l'enceinte avec les groupes disponibles compatibles. */
+  fillEnceinte(enceinteId: number): Result<{ posted: number }>;
 
   // Routes
   quoteRoad(tiles: ArrayLike<number>): { tiles: Int32Array; totalCost: number; affordable: boolean };
@@ -1155,6 +1248,9 @@ export interface ArtAtlas {
  *   'u.<unit>.<camp>.<n>' unité de bataille, camp = 0 joueur | 1 ennemi, n = niveau d'armes 1..7 (1 bois ... 7 céleste : légèrement lumineux)
  *   'n.<ship>'          bateau vu du dessus (barque, marchand, guerre), proue vers l'est
  *   'i.<nom>'           icône : 'i.or', 'i.<ResKey>', 'i.autorite', 'i.route', 'i.<branche>'...
+ *   'w.<niveau>.<masque>' rempart niveau 1..3, masque 0..15 des voisins murés (N=1, E=2, S=4, O=8) : droit, coin, extrémité, té, croix
+ *   'w.<niveau>.porte.<h|v>' porte (passage horizontal ou vertical) ; 'w.<niveau>.tour' tour de rempart
+ *   'w.garde.<unit>'    petit soldat posté sur le mur (lancier, archer, epeiste)
  *   'r.<masque>'        route, masque 0..15 des voisins reliés (N=1, E=2, S=4, O=8)
  *   'x.<nom>'           décor animé : 'x.fumee', 'x.charrette', 'x.drapeau'...
  */

@@ -5,7 +5,7 @@ Branche de travail : `claude/wonderful-wozniak-kkotpj`, fusionnée dans `main` �
 
 ## Pour reprendre après une interruption
 
-1. Relire `docs/MANDAT.md` (avec les 9 ajouts à la fin), `docs/CONCEPTION.md`, `src/contracts.ts`.
+1. Relire `docs/MANDAT.md` (avec les 10 ajouts à la fin), `docs/CONCEPTION.md`, `src/contracts.ts`.
 2. Lire l'état ci-dessous et continuer à la première ligne « en cours » ou « à faire ».
 3. Le chef de projet n'écrit que les contrats, les docs et le squelette ; la production est déléguée à des sous-agents Opus (outil Agent, `model: "opus"`), un dossier par agent.
 

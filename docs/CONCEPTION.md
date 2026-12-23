@@ -103,6 +103,17 @@ Déblocage étalé sur les 7 rangs (proposition, à affiner par la Conception) :
 - `autoResolve` : résolution instantanée déterministe (garnison, robot, triche).
 - **Raids** : aucun pendant la première heure de **temps réel** de jeu. Intervalle en temps réel (jamais accéléré par la triche). Un raid perdu ne coûte ni case ni bâtiment : baisse de production locale et temporaire. Tours et garnisons les rendent rares. Les rivaux ne reprennent jamais rien.
 
+## 6 bis. Remparts
+
+- Trois bâtiments militaires d'une case : **rempart** (segment), **porte** (laisse passer une route ; compte comme une route) et **tour de rempart** (coins). Posés en **traçant une ligne au doigt** (`quoteWall` / `buildWall`) ; les segments voisins se raccordent tout seuls (droit, coin, extrémité, té) ; tracer sur une route pose une porte.
+- **3 niveaux** : palissade en bois (planches, dès le rang Village), mur de pierre (pierre), muraille fortifiée (pierre + briques + fer). Définis par `BuildingDef.levelDefs`.
+- Les éléments reliés forment une **enceinte** gérée d'un seul panneau (toucher n'importe quel élément l'ouvre). Places de troupes selon la longueur, les tours et le niveau.
+- On y **poste des groupes** de lanciers, d'archers ou d'épéistes pris dans l'armée disponible ; ils reviennent instantanément et gratuitement. Bouton « remplir » et « tout rappeler ». Les troupes postées se voient sur le mur.
+- **Effets** : une zone protégée (intérieur d'une enceinte fermée, ou cases proches d'un rempart garni) subit moins de raids ; la garnison règle seule les petits raids. Si le joueur dirige la défense, le rempart apparaît dans la bataille avec les troupes en place, et les archers y gagnent portée et protection (`BattleSetup.rampart`).
+- Une enceinte **fermée** autour du château ou d'un village donne un bonus d'Autorité.
+- Facultatifs, jamais détruits : un mur « enfoncé » en bataille est intact après.
+- Pose à l'étape 3 ; troupes et défense à l'étape 4.
+
 ## 7. Progression
 
 - 7 rangs : Hameau, Village, Bourg, Comté, Duché, Royaume, Couronne. Conditions : score d'Autorité, cases, villages reliés, capitales. La promotion est automatique.
@@ -154,7 +165,7 @@ Déblocage étalé sur les 7 rangs (proposition, à affiner par la Conception) :
 ## 11. Catalogue illustré
 
 - Page autonome `catalogue.html` (publiée à `/jeune-roi/catalogue.html`) et même contenu dans le jeu comme aide. Code dans `src/catalogue/`.
-- Montre avec leur vraie image : les 32 ressources, tous les bâtiments et leurs niveaux, les terrains, les 5 stades de village, les bateaux, les soldats et les 7 niveaux d'armes.
+- Montre avec leur vraie image : les 32 ressources, tous les bâtiments et leurs niveaux, les terrains, les 5 stades de village, les bateaux, les soldats et les 7 niveaux d'armes, les remparts (3 niveaux, porte, tour).
 - Chaque fiche : nom, courte description, rang de déblocage, coût, production et réservation par minute, où construire, liens « fabriqué avec » et « sert à » vers les fiches reliées.
 - Filtres par catégorie et recherche, lisible au doigt sur téléphone (zones de 44 px).
 - **Lit `src/data` et `src/art` directement**, rien n'est recopié à la main. Une image absente (`ART.svg(clé) === ''`) est marquée « À venir ».

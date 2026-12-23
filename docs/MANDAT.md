@@ -291,4 +291,15 @@ Un catalogue illustré, à voir le plus tôt possible.
 5. Le même catalogue est accessible dans le jeu comme aide, sans révéler les recettes d'entrepôt non découvertes.
 6. Il lit les données de src/data et les images de src/art, sans rien recopier à la main, pour rester toujours à jour. Une image pas encore faite est indiquée « À venir ».
 
+## Ajout 10 : les remparts, où l'on place des troupes
+
+1. Le Rempart est un bâtiment militaire posé case par case, en glissant le doigt pour tracer une ligne. Les segments voisins se raccordent tout seuls (droit, coin, extrémité), avec une Porte pour laisser passer une route et une Tour de rempart pour les coins.
+2. Trois niveaux : palissade en bois (planches, tôt dans la partie), mur de pierre, puis muraille fortifiée (pierre + briques + fer).
+3. On touche un rempart, une porte ou une tour pour y placer des troupes : lanciers, archers ou épéistes, avec un nombre de places selon le niveau. Des segments reliés forment une seule enceinte, avec un seul panneau pour gérer toutes ses troupes, afin d'éviter de cliquer mur par mur.
+4. Les troupes placées sont prises dans l'armée disponible et reviennent instantanément et gratuitement quand on les retire. Elles sont visibles sur le mur.
+5. Effets : une zone protégée subit moins de raids, et la garnison règle seule les petits raids. Si le joueur dirige la défense, le rempart apparaît dans la bataille avec les troupes déjà en place, et les archers y gagnent de la portée et de la protection. Une enceinte fermée autour d'un village ou du château donne aussi un bonus d'Autorité.
+6. Les remparts restent facultatifs et ne sont jamais détruits définitivement.
+
+À prévoir dès maintenant dans les contrats, les données, les images et le catalogue ; la pose se construit à l'étape 3, les troupes et la défense à l'étape 4.
+
 **Conséquences sur le mandat initial** : partout où il est écrit « 20 ressources », lire « 32 ressources » ; les armes ont 7 niveaux (le Fer céleste, niveau 7, reste facultatif). Le critère de fin devient : « les 32 ressources, les recettes, les améliorations, la navigation et les niveaux d'armes fonctionnent et servent à quelque chose ». Le robot doit aussi coloniser au moins une île et soumettre la capitale insulaire.
