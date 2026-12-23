@@ -1,0 +1,203 @@
+# Le Jeune Roi : jeu de gestion et d'expansion médiéval
+
+## Ta mission
+
+Crée un jeu complet et jouable dans le navigateur, sur PC et sur téléphone. Le joueur est un jeune roi qui hérite d'un petit château au milieu d'un immense pays sauvage. Il agrandit son royaume case par case, y construit des bâtiments pour asseoir son autorité et finit par soumettre tout le pays.
+
+L'inspiration est double :
+- **Post Apo Tycoon** pour la boucle de jeu : on clique sur une case, on paie, elle est à nous, on construit dessus.
+- **The Settlers** pour la variété des ressources et les chaînes de production.
+
+Reprends l'esprit de ces jeux, mais pas leurs noms, leurs images, leurs textes ni leurs sons. Tout doit être original. « Le Jeune Roi » est un titre provisoire.
+
+Le plaisir recherché : voir son royaume grandir sans arrêt, avoir toujours quelque chose d'utile à acheter et composer son économie comme un casse-tête. Si le joueur attend sans rien pouvoir faire, ou si une ressource s'épuise, c'est raté.
+
+---
+
+## Ton rôle : chef de projet
+
+Tu es Fable 5.2 et tu diriges. **Tu délègues toute la production à des sous-agents Opus 5.6** (outil Agent, paramètre `model: "opus"`; vérifie que cet alias désigne bien Opus 5.6). Toi, tu planifies, tu écris les contrats entre modules, tu délègues, tu relis, tu fais corriger et tu vérifies le résultat en jouant.
+
+### L'équipe
+
+| Agent | Responsabilité | Dossier réservé |
+|---|---|---|
+| Conception | Ressources, bâtiments, recettes, recherches, courbes de prix, textes | `src/data/` |
+| Carte | Génération aléatoire, rendu, caméra, brouillard, mini-carte | `src/map/` |
+| Économie | Flux, achat de cases, construction, recherches, sauvegarde | `src/sim/` |
+| Batailles | Combat en temps réel, unités, IA ennemie, raids | `src/battle/` |
+| Interface | Panneaux, menus, contrôles souris et tactiles, tutoriel | `src/ui/` |
+| Images | Tuiles, bâtiments, unités, icônes, en SVG créé par code | `src/art/` |
+| Son | Musique et effets synthétisés avec Web Audio | `src/audio/` |
+| Équilibrage et tests | Robot joueur, tests, performance, chasse aux bogues | `tests/` |
+
+### Règles de délégation
+
+1. **Les contrats d'abord.** Avant tout travail en parallèle, écris `docs/CONCEPTION.md` (règles du jeu) et `src/contracts.ts` (types et événements partagés). Les agents ne se voient pas entre eux : ces fichiers sont leur seul langage commun.
+2. **Des mandats autonomes.** Un sous-agent ne connaît pas cette conversation. Donne-lui le but, le contexte utile, les fichiers à lire, son dossier, ce qu'il doit livrer et comment prouver que ça marche.
+3. **Un dossier, un propriétaire.** Deux agents ne modifient jamais le même fichier en même temps. Seul toi fais modifier les contrats.
+4. **En parallèle quand c'est indépendant**, l'un après l'autre quand un travail dépend d'un autre.
+5. **Vérifie avant d'accepter.** Lance le jeu, prends des captures sur PC et sur téléphone, regarde-les. Si c'est insuffisant, renvoie le travail à un agent avec des remarques précises.
+6. **Tiens `docs/PROGRES.md` à jour** (fait, en cours, décisions) pour pouvoir reprendre après une interruption.
+
+---
+
+## Règles du jeu
+
+### 1. La carte
+- **700 × 700 cases (490 000)**, vue 2D du dessus, générée aléatoirement à chaque partie à partir d'une graine que le joueur peut noter et réutiliser.
+- Terrains : plaine, prairie, forêt, colline, montagne, marais, rivière, lac, côte et mer. Des biomes cohérents, pas du bruit éparpillé.
+- Gisements en grappes : fer, charbon, argile, sel, pierre.
+- Lieux spéciaux : environ 400 villages abandonnés à rallier, 60 camps de bandits, 30 forts, 8 capitales de royaumes rivaux et 20 lieux légendaires (ruines, reliques, vieux monastères) avec un court récit.
+- Départ au centre, dans une zone où toutes les ressources de base sont accessibles. Le générateur vérifie que la partie est jouable et que chaque capitale est atteignable, sinon il recommence.
+- Le brouillard couvre l'inconnu et se dissipe autour des cases possédées.
+
+### 2. L'expansion, cœur du jeu
+- On agrandit en **achetant des cases voisines des siennes** avec de l'or. On n'envoie jamais de troupes pour explorer ou prendre une case ordinaire.
+- Le prix dépend du terrain et de la distance à la capitale. Il ne grimpe pas de façon exponentielle avec le nombre de cases possédées, sinon une carte de cette taille devient impossible à remplir.
+- Les régions lointaines exigent aussi un certain débit de ressources, par exemple « 40 planches/min disponibles ». Ce débit est une condition : il n'est pas consommé.
+- **Achat en lot indispensable** : un clic pour une case, glisser pour une zone, un pinceau de taille réglable et « acheter tout ce que je peux ici ». Le prix total s'affiche avant de confirmer.
+- Les bâtiments royaux (château, tour, église, manoir) dégagent de l'**Autorité** dans un rayon. Elle baisse le prix des cases proches et fait monter le rang du royaume.
+- Les routes relient les villages ralliés à la capitale. Un village relié rapporte de l'or et se développe : hameau, village, bourg, ville, cité.
+
+### 3. Les ressources sont des débits, pas des stocks
+C'est la règle la plus importante de l'économie :
+- **L'or est la seule monnaie qui s'accumule**, sans plafond.
+- **Les 20 autres ressources sont des débits par minute.** Chaque bâtiment ajoute ou utilise un débit. Exemple d'affichage : « Bois : 120 produits, 85 utilisés, 35 libres ».
+- **Rien ne s'épuise.** Mines, forêts et champs produisent pour toujours. Aucun plafond de stockage.
+- Construire coûte de l'or et réserve du débit. Démolir libère ce débit.
+- Si un débit devient négatif, les bâtiments concernés ralentissent en proportion et l'interface montre clairement la cause. Rien n'est détruit.
+
+| Brutes | Origine | Transformées | Recette |
+|---|---|---|---|
+| Bois | Forêt | Planches | Bois |
+| Pierre | Colline, gisement | Briques | Argile + charbon |
+| Argile | Berge, gisement | Farine | Blé |
+| Blé | Plaine | Pain | Farine |
+| Houblon | Plaine | Bière | Houblon + blé |
+| Laine | Prairie | Étoffe | Laine |
+| Poisson | Eau voisine | Vivres salés | Poisson + sel |
+| Sel | Côte, gisement | Fer | Minerai de fer + charbon |
+| Minerai de fer | Montagne | Outils | Fer + planches |
+| Charbon | Montagne | Armes | Fer + charbon |
+
+Les ressources se débloquent peu à peu : 4 au départ, les 20 vers le milieu de la partie. Des bâtiments voisins compatibles se donnent un bonus (moulin près des champs, scierie près des bûcherons), pour que l'emplacement compte.
+
+### 4. Les entrepôts et leurs combinaisons
+L'entrepôt ne sert pas à stocker : c'est l'outil créatif du joueur.
+- On lui assigne **2 à 4 ressources**, dont il réserve un débit. Certaines combinaisons forment une **recette** qui donne un bonus.
+- Prévois au moins 30 recettes, dont une partie à découvrir par essais. Un livre des recettes garde les découvertes et donne des indices.
+- L'effet couvre un rayon ou tout le royaume selon la recette. Une même recette ne se cumule pas dans une même zone, pour encourager la variété.
+- Une combinaison sans recette donne un petit bonus générique, jamais rien.
+
+Exemples pour donner le ton :
+- Pain + bière = **Festin** : +15 % d'or des villages proches
+- Planches + pierre + outils = **Grand chantier** : constructions 20 % moins chères
+- Armes + vivres salés + étoffe = **Campagne militaire** : +2 groupes de soldats
+- Laine + sel = **Foire** : routes plus rentables
+- Briques + fer + charbon = **Haut fourneau** : +25 % aux forges proches
+
+### 5. Les batailles : manuelles et facultatives
+Trois situations seulement :
+- **Cases gardées** : camps de bandits, forts et châteaux bloquent leur zone.
+- **Raids légers** : des pillards menacent parfois une frontière.
+- **Capitales rivales** : les grands sièges de la partie.
+
+On peut toujours éviter le combat : **payer très cher** pour soumettre un lieu gardé, ou laisser la garnison régler seule un raid.
+
+Déroulement :
+- **Temps réel avec pause active** sur une petite carte séparée. On sélectionne des groupes et on touche une destination ou une cible, au doigt comme à la souris.
+- 5 types d'unités : lanciers, archers, épéistes, cavaliers, engins de siège, avec des forces et des faiblesses faciles à lire.
+- 3 ordres : charge, volée de flèches, repli.
+- De 2 à 5 minutes par bataille, 12 groupes au maximum par camp.
+- La taille de l'armée dépend des débits d'armes, de pain et de vivres. Après une bataille, les troupes se rétablissent d'elles-mêmes : perdre fait reculer, jamais recommencer.
+
+Raids : ils ne font perdre aucune case ni aucun bâtiment, seulement une baisse de production temporaire et locale. Les tours et les garnisons les rendent rares. Aucun raid pendant la première heure de jeu. Les rivaux ne reprennent jamais de territoire.
+
+### 6. La progression
+- 7 rangs : Hameau, Village, Bourg, Comté, Duché, Royaume, Couronne. Chacun débloque des bâtiments, des ressources et des recherches.
+- Au moins 120 améliorations achetées avec de l'or, réparties en branches : agriculture, industrie, commerce, autorité, armée. Privilégie celles qui changent la façon de jouer.
+- Des objectifs courts, toujours visibles, donnent une prochaine étape claire.
+- Quand les 8 capitales sont soumises, le couronnement a lieu. Le joueur peut ensuite continuer librement.
+
+### 7. Le temps
+- Vitesse normale x1, avec pause.
+- **Quand le jeu est fermé ou l'onglet caché, tout est en pause.** Aucun gain hors ligne.
+- Sauvegarde automatique locale, plusieurs parties, export et import en fichier.
+
+### 8. Le mode triche
+Séparé du jeu normal, dans Options, avec une confirmation à l'activation :
+- **Avance rapide x5, x20 et x100**, pour ne jamais attendre après les ressources.
+- Ajouter de l'or, or infini, tout débloquer, révéler la carte, victoire automatique en bataille.
+- La vitesse revient à x1 pendant une bataille.
+- Le délai entre les raids suit le temps réel, sinon le x100 en déclencherait sans arrêt. Une option permet aussi de les couper.
+- La partie porte ensuite une petite marque « triche » dans la liste des sauvegardes.
+
+Le x100 doit donner le même résultat que cent fois plus de temps à x1. Calcule donc les gains à partir des débits et du temps écoulé, sans répéter cent fois la boucle.
+
+---
+
+## Images, son et interface
+
+- **Images** : tout en SVG ou dessiné par code, sans fichier externe. Vue du dessus, formes franches, contours nets. Chaque terrain et chaque bâtiment se reconnaît au premier coup d'œil, même sur téléphone. Fais d'abord valider une planche de style (10 tuiles, 5 bâtiments, 3 unités, palette) par ta propre relecture avant de produire le reste.
+- **Vie** : fumée, moulins qui tournent, drapeaux, petites charrettes sur les routes. Purement décoratif, sans effet sur la simulation.
+- **Son** : ambiance médiévale douce qui évolue avec le rang, thème de bataille, effets pour l'achat, la construction, la découverte et la victoire. Réglages séparés pour la musique et les effets.
+- **Interface** : en français, avec tous les textes dans un fichier à part pour une future traduction. Sur téléphone, panneaux en bas, zones tactiles d'au moins 44 px, pincer pour zoomer. Sur PC, raccourcis clavier et molette.
+- **Débuter** : le joueur achète sa première case dans les 30 secondes. Le tutoriel se fait en jouant, sans mur de texte.
+
+---
+
+## Contraintes techniques
+
+- TypeScript, Vite et un rendu WebGL (PixiJS ou équivalent). Site statique, sans serveur ni compte.
+- La taille de la carte est le principal risque technique :
+  - données des cases dans des tableaux typés, pas un objet par case;
+  - rendu par blocs, seulement ce qui est visible, avec une version simplifiée au zoom éloigné;
+  - génération dans un Web Worker, avec barre de progression;
+  - totaux économiques mis à jour quand quelque chose change, sans parcourir la carte à chaque image;
+  - sauvegarde = graine + modifications.
+- Cibles : 60 images/s sur PC et au moins 30 sur un téléphone moyen, avec 100 000 cases possédées et 5 000 bâtiments. Génération en moins de 10 secondes sur PC.
+- La simulation est séparée de l'affichage, pour être testée sans navigateur.
+
+---
+
+## Mise en ligne : GitHub Pages seulement
+
+Je travaille et je teste uniquement sur mon téléphone, sans ordinateur. Le jeu doit s'ouvrir dans mon navigateur à une seule adresse permanente : `https://MON-NOM-GITHUB.github.io/jeune-roi/`.
+
+- Publie avec GitHub Pages, sans aucun autre hébergeur. Crée le workflow GitHub Actions qui compile et publie le jeu à chaque fusion dans `main`. Dans les réglages du dépôt, la source de Pages est déjà « GitHub Actions ».
+- Règle le `base` de Vite sur `/jeune-roi/` (adapte-le si le dépôt porte un autre nom) et vérifie que les images, les sons et le Web Worker se chargent bien à cette adresse.
+- **Commence par publier une page toute simple** avec le titre du jeu, pour prouver que la mise en ligne fonctionne avant de bâtir le reste. Si GitHub refuse quelque chose, dis-moi exactement quoi toucher, étape par étape, sur un téléphone.
+- Envoie ton travail sur GitHub souvent : ce qui reste seulement dans la session peut être perdu.
+- Dès que quelque chose est jouable, puis à la fin de chaque étape, vérifie que `npm run build` et les tests réussissent, puis fusionne dans `main`. Tu as ma permission pour ces fusions. Ne fusionne jamais une version brisée.
+- Affiche le numéro de version dans le menu du jeu, pour que je sache si je teste la bonne.
+- Rends le jeu installable sur l'écran d'accueil, en plein écran, avec une icône. Une nouvelle version doit remplacer l'ancienne sans que je vide le cache.
+- Une mise à jour ne doit jamais effacer mes parties. Si le format de sauvegarde change, convertis les anciennes.
+
+---
+
+## Étapes
+
+Chaque étape se termine par une version jouable, vérifiée et publiée sur GitHub Pages.
+
+1. **Fondations** : conception, contrats, planche de style et carte 700 × 700 fluide sur PC et téléphone. Règle ce risque avant tout le reste.
+2. **Cœur du jeu** : achat de cases, 4 ressources, premiers bâtiments, or, sauvegarde, mode triche. Le mode triche arrive tôt parce qu'il sert aussi à tester.
+3. **Économie complète** : 20 ressources, routes, villages, entrepôts et recettes, rangs, améliorations.
+4. **Batailles** : cases gardées, raids, sièges, soumission contre de l'or.
+5. **Finition** : sons, animations, tutoriel, récits, couronnement.
+6. **Équilibrage** : un robot joue des parties entières en accéléré. Ajuste les courbes pour que, pendant la première heure, le joueur ait un achat intéressant au moins toutes les 30 secondes, et qu'il n'y ait jamais de blocage sans issue.
+
+## Le jeu est terminé quand
+
+- une partie va du premier clic au couronnement sans erreur, avec et sans bataille;
+- les 20 ressources, les recettes et les améliorations fonctionnent et servent à quelque chose;
+- le robot termine la partie sur au moins 10 cartes aléatoires différentes;
+- les cibles de performance sont mesurées, avec les chiffres notés dans `docs/PROGRES.md`;
+- tu as regardé toi-même des captures de chaque écran, sur PC et sur téléphone;
+- un `README.md` explique comment lancer le jeu et le mettre en ligne.
+
+## Façon de travailler
+
+Avance d'une étape à l'autre sans demander la permission. Pour les détails que ce document ne règle pas, choisis ce qui sert le mieux le plaisir de jeu et note ta décision dans `docs/PROGRES.md`. Pose-moi une question seulement si un choix changerait vraiment le jeu et serait coûteux à défaire. À la fin de chaque étape, dis-moi en quelques lignes ce que je peux essayer, avec le lien et le numéro de version. Si quelque chose ne marche pas ou n'a pas été vérifié, dis-le clairement.
+
+Commence par l'étape 1.
