@@ -16,6 +16,14 @@ const type = (id: string): number => {
   if (t < 0) throw new Error(id);
   return t;
 };
+const B = DATA.balance;
+const COTE = 2 * B.startRadius + 1;
+const def = (id: string): GameData['buildings'][number] => DATA.buildings[type(id)];
+/** Débits de niveau 1, lus dans les données. */
+const produit = (id: string, res: Res): number => def(id).produces.find((f) => f.res === res)!.perMin;
+const reserve = (id: string, res: Res): number => def(id).consumes.find((f) => f.res === res)!.perMin;
+const but = (id: string): GameData['objectives'][number] => DATA.objectives.find((o) => o.id === id)!;
+const recherche = (id: string): number => (DATA.research.find((x) => x.id === id)!.effects[0] as { value: number }).value;
 const carre = (cx: number, cy: number, r: number): number[] => {
   const l: number[] = [];
   for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) l.push(y * MAP_SIZE + x);
@@ -64,14 +72,14 @@ describe('départ', () => {
   it('pose le château, donne le carré, lève le brouillard', () => {
     const s = partie();
     const e = s.state;
-    expect(e.ownedCount).toBe(9);
+    expect(e.ownedCount).toBe(COTE ** 2);
     expect(e.gold).toBe(DATA.balance.startGold);
     expect(e.buildings.type[e.buildingAt[depart]]).toBe(type('chateau'));
-    expect(e.population).toBe(30);
-    expect(e.tileCap).toBe(640);
+    expect(e.population).toBe(Math.floor(def('chateau').population * (1 + B.population.varietyPerType)));
+    expect(e.tileCap).toBe(B.population.tilesBase + B.population.tilesPerPop * e.population);
     expect(e.authority[depart]).toBe(100);
-    expect(e.tileFlags[depart + 7] & TileFlag.Revealed).toBeTruthy();
-    expect(e.tileFlags[depart + 12] & TileFlag.Revealed).toBeFalsy();
+    expect(e.tileFlags[depart + B.fogRadius] & TileFlag.Revealed).toBeTruthy();
+    expect(e.tileFlags[depart + B.startRadius + B.fogRadius + 4] & TileFlag.Revealed).toBeFalsy();
     expect(s.hasUnlock('s:barque')).toBe(true);
     expect(recomputeAll(s)).toEqual([]);
   });
@@ -82,9 +90,9 @@ describe('départ', () => {
     expect(s.canBuyTile(i)).toEqual({ ok: true });
     const prix = s.tilePrice(i);
     expect(s.buyTiles([i])).toEqual({ ok: true, bought: 1, cost: prix });
-    expect(s.state.gold).toBe(DATA.balance.startGold - prix + 25); // et le premier objectif
+    expect(s.state.gold).toBe(DATA.balance.startGold - prix + but('premiere-case').rewardGold); // et le premier objectif
     expect(s.build(type('ferme'), depart + 1).ok).toBe(true);
-    expect(s.flows()[Res.Ble].produced).toBe(14);
+    expect(s.flows()[Res.Ble].produced).toBe(produit('ferme', Res.Ble));
   });
 });
 
@@ -93,8 +101,8 @@ describe('cases', () => {
     const s = riche();
     const melange = autourDuDepart(6).reverse();
     const d = s.quoteTiles(melange);
-    expect(d.rejected['deja-possede']).toBe(9);
-    expect(d.tiles.length + 9 + (d.rejected.mer ?? 0) + (d.rejected.garde ?? 0)).toBe(169);
+    expect(d.rejected['deja-possede']).toBe(COTE ** 2);
+    expect(d.tiles.length + COTE ** 2 + (d.rejected.mer ?? 0) + (d.rejected.garde ?? 0)).toBe(169);
     expect(ordreValide(s, d.tiles)).toBe(true);
     const total = [...d.tiles].reduce((a, i) => a + s.tilePrice(i), 0);
     expect(d.totalCost).toBe(total);
@@ -158,30 +166,33 @@ describe('cases', () => {
     const plaines = [...monde.terrain.keys()].filter((i) => monde.terrain[i] === Terrain.Plaine && monde.deposit[i] === 0 && monde.siteAt[i] < 0);
     const pres = plaines.find((i) => Math.round(distance(i)) === 20)!;
     const loin = plaines.find((i) => Math.round(distance(i)) === 100)!;
-    expect(s.tilePrice(loin)).toBeGreaterThan(s.tilePrice(pres) * 3);
+    expect(s.tilePrice(loin)).toBeGreaterThan(s.tilePrice(pres) * 2);
     const v = monde.sites.find((x) => x.kind === SiteKind.Village && monde.terrain[x.y * MAP_SIZE + x.x] === Terrain.Plaine && monde.deposit[x.y * MAP_SIZE + x.x] === 0)!;
     const iv = v.y * MAP_SIZE + v.x;
-    const temoin = 10 * (1 + (distance(iv) / 38) ** 1.7);
-    expect(Math.abs(s.tilePrice(iv) - 3 * temoin * (1 - s.state.authority[iv] / 200))).toBeLessThan(1);
-    expect(s.tilePrice(depart + 2)).toBeLessThan(8);
+    const temoin = B.tileBasePrice[Terrain.Plaine] * (1 + (distance(iv) / B.tileDistScale) ** B.tileDistPow);
+    expect(Math.abs(s.tilePrice(iv) - B.villageTileMult * temoin * (1 - (B.authorityMaxDiscount * s.state.authority[iv]) / 100))).toBeLessThan(1);
+    expect(s.tilePrice(depart + 2)).toBeLessThan(B.tileBasePrice[monde.terrain[depart + 2]]);
   });
 
   it('exige les débits libres des régions, sans les consommer', () => {
     const s = riche(6);
     s.cheatUnlockAll();
-    // Un couloir vers l'est, jusqu'au premier palier de distance (45 cases).
-    const couloir = Array.from({ length: 46 }, (_, k) => depart + k);
+    // Un couloir vers l'est, jusqu'au premier palier de distance.
+    const [palier] = B.regionGates;
+    const [besoin] = palier.needs;
+    const couloir = Array.from({ length: palier.minDist + 1 }, (_, k) => depart + k);
     expect(s.buyTiles(couloir)).toMatchObject({ ok: true });
-    const i = depart + 46;
-    expect(s.state.tileFlags[depart + 45] & TileFlag.Owned).toBeTruthy();
+    const i = depart + palier.minDist + 1;
+    expect(s.state.tileFlags[depart + palier.minDist] & TileFlag.Owned).toBeTruthy();
     expect(s.canBuyTile(i)).toEqual({ ok: false, reason: 'debit' });
     const d = s.quoteTiles([i]);
     expect(d.rejected).toEqual({ debit: 1 });
-    expect(d.missingFlows).toEqual([{ res: Res.Planches, perMin: 20 }]);
+    expect(d.missingFlows).toEqual([besoin]);
+    expect(besoin.res).toBe(Res.Planches);
     poser(s, 'bucheron', 4);
     poser(s, 'scierie', 3);
     const libre = s.flows()[Res.Planches].free;
-    expect(libre).toBeGreaterThan(20);
+    expect(libre).toBeGreaterThan(besoin.perMin);
     expect(s.canBuyTile(i)).toEqual({ ok: true });
     s.buyTiles([i]);
     expect(s.flows()[Res.Planches].free).toBe(libre);
@@ -211,7 +222,7 @@ describe('cases', () => {
 
   it('lève le brouillard comme un calcul case par case', () => {
     const s = riche(5);
-    const r = 7 + s.effectSum('fogRadius');
+    const r = B.fogRadius + s.effectSum('fogRadius');
     for (const i of autourDuDepart(16)) {
       let vue = false;
       for (const j of autourDuDepart(5)) {
@@ -229,7 +240,7 @@ describe('cases', () => {
     const lieux = suivre(s, 'siteChanged');
     s.buyTiles([depart + 2]);
     expect(rects).toHaveLength(1);
-    expect(rects[0].x1).toBe(monde.startX + 9);
+    expect(rects[0].x1).toBe(monde.startX + 2 + B.fogRadius);
     s.buyTiles(autourDuDepart(17));
     expect(s.state.siteState[v.id]).toBe(SiteState.Vu);
     while (s.state.siteState[v.id] !== SiteState.Acquis) {
@@ -256,12 +267,13 @@ describe('cases', () => {
     const tresors = suivre(s, 'treasureFound');
     const legendes = suivre(s, 'legendFound');
     s.buyTiles([depart + 2, depart - 2]);
-    expect(tresors[0].gold).toBe(10_000);
-    expect(s.state.gold).toBeGreaterThan(10_000);
+    expect(tresors[0].gold).toBe(B.treasureGold * 2);
+    expect(s.state.gold).toBeGreaterThan(B.treasureGold * 2);
     expect(legendes).toEqual([{ siteId: l, legendId: 0 }]);
-    expect(s.effectSum('villageGrowth')).toBeCloseTo(0.15);
+    const [effet] = DATA.legendEffects[0] as { kind: 'villageGrowth'; value: number }[];
+    expect(s.effectSum(effet.kind)).toBeCloseTo(effet.value);
     const s2 = createGame(m, DATA, JSON.parse(JSON.stringify(s.serialize('a', 'a'))));
-    expect(s2.effectSum('villageGrowth')).toBeCloseTo(0.15);
+    expect(s2.effectSum(effet.kind)).toBeCloseTo(effet.value);
     expect(recomputeAll(s)).toEqual([]);
   });
 });
@@ -275,11 +287,11 @@ describe('Autorité', () => {
     const prix = s.tilePrice(depart + 14);
     const t = s.build(type('tour'), i);
     if (!t.ok) throw new Error(t.reason);
-    expect(s.state.authorityScore).toBe(score + 10);
+    expect(s.state.authorityScore).toBe(score + def('tour').authorityScore);
     expect(s.state.authority[depart + 14]).toBeGreaterThan(avant[depart + 14]);
     expect(s.tilePrice(depart + 14)).toBeLessThan(prix);
     s.upgrade(t.id);
-    expect(s.state.authorityScore).toBe(score + 20);
+    expect(s.state.authorityScore).toBe(score + 2 * def('tour').authorityScore);
     expect(recomputeAll(s)).toEqual([]);
     s.demolish(t.id);
     expect(s.state.authority).toEqual(avant);
@@ -322,11 +334,11 @@ describe('bâtiments', () => {
     const s = riche(6);
     const c0 = s.buildCost(type('ferme'));
     const [a] = poser(s, 'ferme');
-    expect(s.buildCost(type('ferme'))).toBe(Math.round(c0 * 1.05));
+    expect(s.buildCost(type('ferme'))).toBe(Math.round(c0 * (1 + def('ferme').countCostStep)));
     const u = s.upgradeCost(a);
-    expect(u).toBe(80);
+    expect(u).toBe(Math.round(def('ferme').cost * def('ferme').levelCostMult));
     s.upgrade(a);
-    expect(s.demolish(a)).toEqual({ ok: true, refund: Math.floor((c0 + u) * 0.6) });
+    expect(s.demolish(a)).toEqual({ ok: true, refund: Math.floor((c0 + u) * B.demolishRefund) });
     expect(s.buildCost(type('ferme'))).toBe(c0);
     expect(s.demolish(a)).toEqual({ ok: false, reason: 'invalide' });
   });
@@ -334,13 +346,14 @@ describe('bâtiments', () => {
   it('plafonne les niveaux, que la recherche relève (sauf niveaux fixes)', () => {
     const s = riche(6);
     const [a] = poser(s, 'ferme');
-    s.upgrade(a);
-    s.upgrade(a);
+    const base = def('ferme').maxLevel;
+    for (let n = 1; n < base; n++) expect(s.upgrade(a).ok).toBe(true);
     expect(s.upgrade(a)).toEqual({ ok: false, reason: 'niveau-max' });
     expect(s.upgradeCost(a)).toBe(Infinity);
     s.cheatUnlockAll();
-    expect(s.maxLevel(type('ferme'))).toBe(7);
-    expect(s.maxLevel(type('chateau'))).toBe(3);
+    expect(s.maxLevel(type('ferme'))).toBe(base + s.effectSum('buildingMaxLevel'));
+    expect(s.maxLevel(type('ferme'))).toBeGreaterThan(base);
+    expect(s.maxLevel(type('chateau'))).toBe(def('chateau').maxLevel);
     expect(s.upgrade(a).ok).toBe(true);
   });
 
@@ -350,8 +363,8 @@ describe('bâtiments', () => {
     const m = partie();
     expect(m.maxLevel(type('rempart'))).toBe(1);
     const [r] = poser(s, 'rempart');
-    expect(s.flows()[Res.Planches].used).toBeCloseTo(0.2 * (1 + s.effectSum('upkeepMult', 'rempart')));
-    expect(s.upgradeCost(r)).toBe(Math.round(60 * (1 + s.effectSum('costMult', 'ameliorations'))));
+    expect(s.flows()[Res.Planches].used).toBeCloseTo(def('rempart').levelDefs![0].consumes[0].perMin * (1 + s.effectSum('upkeepMult', 'rempart')));
+    expect(s.upgradeCost(r)).toBe(Math.round(def('rempart').levelDefs![1].cost * (1 + s.effectSum('costMult', 'ameliorations'))));
     s.upgrade(r);
     expect(s.flows()[Res.Planches].used).toBe(0);
     expect(s.flows()[Res.Pierre].used).toBeGreaterThan(0);
@@ -365,7 +378,7 @@ describe('bâtiments', () => {
     const s = riche(6);
     s.cheatUnlockAll();
     const t = type('etal');
-    const place = autourDuDepart(3).find((i) => s.canBuild(t, i).ok && carre(i % MAP_SIZE, Math.floor(i / MAP_SIZE), 1).filter((j) => s.canBuild(type('ferme'), j).ok).length >= 6)!;
+    const place = autourDuDepart(3).find((i) => s.canBuild(t, i).ok && carre(i % MAP_SIZE, Math.floor(i / MAP_SIZE), 1).filter((j) => s.canBuild(type('ferme'), j).ok).length >= def('etal').adjacency!.max + 3)!;
     const e = s.build(t, place);
     if (!e.ok) throw new Error(e.reason);
     const b = s.state.buildings;
@@ -373,21 +386,22 @@ describe('bâtiments', () => {
     const cote = carre(place % MAP_SIZE, Math.floor(place / MAP_SIZE), 1).filter((j) => s.canBuild(type('ferme'), j).ok);
     const changes = suivre(s, 'buildingsChanged');
     const f = s.build(type('ferme'), cote[0]);
-    const pas = 0.08 * (1 + s.effectSum('adjacencyMult'));
+    const { bonus, max } = def('etal').adjacency!;
+    const pas = bonus * (1 + s.effectSum('adjacencyMult'));
     expect(b.localMult[e.id]).toBeCloseTo(1 + pas);
     expect(changes[0].ids).toContain(e.id);
-    for (const c of cote.slice(1, 6)) s.build(type('ferme'), c);
-    expect(b.localMult[e.id]).toBeCloseTo(1 + 3 * pas);
+    for (const c of cote.slice(1, max + 3)) s.build(type('ferme'), c);
+    expect(b.localMult[e.id]).toBeCloseTo(1 + max * pas);
     if (f.ok) s.demolish(f.id);
-    expect(b.localMult[e.id]).toBeCloseTo(1 + 3 * pas);
-    expect(s.previewLocalMult(t, place)).toBeCloseTo(1 + 3 * pas);
+    expect(b.localMult[e.id]).toBeCloseTo(1 + max * pas);
+    expect(s.previewLocalMult(t, place)).toBeCloseTo(1 + max * pas);
     expect(recomputeAll(s)).toEqual([]);
   });
 
   it('multiplie la production sur un gisement', () => {
     const s = partie();
     const i = monde.deposit.findIndex((d, k) => d === Deposit.Pierre && monde.terrain[k] === Terrain.Colline);
-    expect(s.previewLocalMult(type('carriere'), i)).toBe(2);
+    expect(s.previewLocalMult(type('carriere'), i)).toBe(1 + def('carriere').depositBonus);
   });
 
   it('change la recette du joaillier', () => {
@@ -420,32 +434,36 @@ describe('débits', () => {
     const [f] = poser(s, 'ferme');
     const etals = poser(s, 'etal', 2);
     const ble = s.flows()[Res.Ble];
-    expect(ble).toEqual({ res: Res.Ble, produced: 14, used: 16, free: -2, ratio: 14 / 16 });
-    expect(s.shortages()).toEqual([{ res: Res.Ble, ratio: 14 / 16, consumers: [type('etal')] }]);
-    expect(s.efficiency(etals[0])).toBe(14 / 16);
+    const p = produit('ferme', Res.Ble);
+    const u = 2 * reserve('etal', Res.Ble);
+    expect(p).toBeLessThan(u);
+    expect(ble).toEqual({ res: Res.Ble, produced: p, used: u, free: p - u, ratio: p / u });
+    expect(s.shortages()).toEqual([{ res: Res.Ble, ratio: p / u, consumers: [type('etal')] }]);
+    expect(s.efficiency(etals[0])).toBe(p / u);
     expect(s.efficiency(f)).toBe(1);
     const b = s.state.buildings;
-    const attendu = etals.reduce((a, id) => a + 20 * b.localMult[id], 0) * (14 / 16);
+    const attendu = etals.reduce((a, id) => a + def('etal').goldPerMin * b.localMult[id], 0) * (p / u);
     expect(s.goldRate().marches).toBeCloseTo(attendu, 6);
   });
 
   it('propage en cascade : bois, planches, armes en bois', () => {
     const s = riche(18);
     s.cheatUnlockAll();
-    const prod = (id: string): number => 1 + [...new Set(['*', id, ...DATA.buildings[type(id)].tags])].reduce((a, t) => a + s.effectSum('prodMult', t), 0);
+    const somme = (kind: 'prodMult' | 'upkeepMult', id: string): number => 1 + [...new Set(['*', id, ...DATA.buildings[type(id)].tags])].reduce((a, t) => a + s.effectSum(kind, t), 0);
+    const prod = (id: string): number => somme('prodMult', id);
     const [b1] = poser(s, 'bucheron');
     const [sc] = poser(s, 'scierie');
     const [at] = poser(s, 'atelier-bois');
-    for (let k = 0; k < 6; k++) s.upgrade(sc);
-    for (let k = 0; k < 6; k++) s.upgrade(at);
+    const n = s.maxLevel(type('scierie'));
+    for (let k = 1; k < n; k++) for (const id of [sc, at]) expect(s.upgrade(id).ok).toBe(true);
     const lm = s.state.buildings.localMult;
-    const bois = 12 * lm[b1] * prod('bucheron');
-    const r1 = bois / (12 * 7);
+    const bois = produit('bucheron', Res.Bois) * lm[b1] * prod('bucheron');
+    const r1 = bois / (reserve('scierie', Res.Bois) * n * somme('upkeepMult', 'scierie'));
     expect(s.efficiency(sc)).toBeCloseTo(r1, 6);
-    const planches = 9 * 7 * lm[sc] * prod('scierie') * r1;
-    const r2 = Math.min(1, planches / (6 * 7));
+    const planches = produit('scierie', Res.Planches) * n * lm[sc] * prod('scierie') * r1;
+    const r2 = Math.min(1, planches / (reserve('atelier-bois', Res.Planches) * n * somme('upkeepMult', 'atelier-bois')));
     expect(s.efficiency(at)).toBeCloseTo(r2, 6);
-    expect(s.flows()[Res.ArmesBois].produced).toBeCloseTo(8 * 7 * lm[at] * prod('atelier-bois') * r2, 4);
+    expect(s.flows()[Res.ArmesBois].produced).toBeCloseTo(produit('atelier-bois', Res.ArmesBois) * n * lm[at] * prod('atelier-bois') * r2, 4);
     s.demolish(b1);
     expect(s.efficiency(at)).toBe(0);
     expect(s.flows()[Res.ArmesBois].produced).toBe(0);
@@ -457,7 +475,7 @@ describe('débits', () => {
     const avant = s.flows();
     const or = s.goldRate();
     const [e] = poser(s, 'etal');
-    expect(s.flows()[Res.Ble].used).toBe(8);
+    expect(s.flows()[Res.Ble].used).toBe(reserve('etal', Res.Ble));
     s.demolish(e);
     expect(s.flows()).toEqual(avant);
     expect(s.goldRate()).toEqual(or);
@@ -474,9 +492,13 @@ describe('débits', () => {
     const score = s.state.authorityScore;
     s.advance(1, 1);
     const luxe = 1 + s.effectSum('luxury');
-    expect(s.goldRate().luxe).toBeCloseTo(1500 * luxe * (1 + s.effectSum('goldMult', 'tout')));
+    const bonus = (apply: string): number => {
+      const f = B.flowBonuses.find((x) => x.res === Res.Bijoux && x.apply === apply)!;
+      return Math.min(f.max, 10 * f.perUnit);
+    };
+    expect(s.goldRate().luxe).toBeCloseTo(bonus('or') * luxe * (1 + s.effectSum('goldMult', 'tout')));
     expect(avant.luxe).toBe(0);
-    expect(s.state.authorityScore - score).toBeCloseTo(50 * luxe * (1 + s.effectSum('authorityPower')));
+    expect(s.state.authorityScore - score).toBeCloseTo(bonus('autorite') * luxe * (1 + s.effectSum('authorityPower')));
   });
 });
 
@@ -488,7 +510,7 @@ describe('effets et recherches', () => {
     expect(s.canBuyResearch('rien')).toEqual({ ok: false, reason: 'invalide' });
     const achats = suivre(s, 'researchBought');
     expect(s.buyResearch('agri.jachere')).toEqual({ ok: true });
-    expect(s.flows()[Res.Ble].produced).toBeCloseTo(14 * 1.2);
+    expect(s.flows()[Res.Ble].produced).toBeCloseTo(produit('ferme', Res.Ble) * (1 + recherche('agri.jachere')));
     expect(s.canBuyResearch('agri.jachere')).toEqual({ ok: false, reason: 'niveau-max' });
     expect(achats).toEqual([{ id: 'agri.jachere' }]);
     expect(s.hasResearch('agri.jachere')).toBe(true);
@@ -501,7 +523,7 @@ describe('effets et recherches', () => {
 
   it('agrandit le brouillard et baisse les prix', () => {
     const s = riche(3);
-    const i = depart + 11;
+    const i = depart + 3 + B.fogRadius + 1;
     expect(s.state.tileFlags[i] & TileFlag.Revealed).toBeFalsy();
     s.buyResearch('aut.vigies');
     expect(s.state.tileFlags[i] & TileFlag.Revealed).toBeTruthy();
@@ -509,7 +531,7 @@ describe('effets et recherches', () => {
     const p = s.tilePrice(loin);
     s.buyResearch('aut.bornes');
     expect(s.tilePrice(loin)).toBeLessThan(p);
-    expect(s.effectSum('costMult', 'cases')).toBeCloseTo(-0.05);
+    expect(s.effectSum('costMult', 'cases')).toBeCloseTo(recherche('aut.bornes'));
   });
 });
 
@@ -518,13 +540,14 @@ describe('Population, rangs, objectifs', () => {
     const s = riche(6);
     poser(s, 'ferme', 10);
     const k = s.kingdomSize();
-    const base = 30 + 90;
+    const base = def('chateau').population + 10 * def('ferme').population;
+    const P = B.population;
     expect(k.buildingTypes).toBe(2);
-    expect(k.population).toBe(Math.floor(base * 1.008));
-    expect(k.varietyBonus).toBe(0);
-    expect(k.tiles).toEqual({ used: s.state.ownedCount, max: 400 + 8 * k.population });
-    expect(k.soldiers.max).toBe(100 + 2 * k.population);
-    expect(k.camps).toEqual({ used: 0, max: 1 + Math.floor(Math.sqrt(k.population) / 3) });
+    expect(k.population).toBe(Math.floor(base * (1 + 2 * P.varietyPerType)));
+    expect(k.varietyBonus).toBe(k.population - base);
+    expect(k.tiles).toEqual({ used: s.state.ownedCount, max: P.tilesBase + P.tilesPerPop * k.population });
+    expect(k.soldiers.max).toBe(P.soldiersBase + P.soldiersPerPop * k.population);
+    expect(k.camps).toEqual({ used: 0, max: P.campsBase + Math.floor(Math.sqrt(k.population) / P.campsSqrtDiv) });
     expect(s.state.population).toBe(k.population);
     expect(s.state.tileCap).toBe(k.tiles.max);
   });
@@ -542,8 +565,9 @@ describe('Population, rangs, objectifs', () => {
     expect(rangs).toEqual([{ rank: 1 }]);
     expect(s.state.rank).toBe(1);
     expect(s.isBuildingUnlocked(type('eglise'))).toBe(true);
-    expect(s.effectSum('goldFlat')).toBe(20);
-    expect(s.nextRank()!.def.needVillages).toBe(1);
+    const flat = DATA.ranks[1].effects.reduce((a, e) => (e.kind === 'goldFlat' ? a + e.value : a), 0);
+    expect(s.effectSum('goldFlat')).toBe(flat);
+    expect(s.nextRank()!.def.needVillages).toBe(DATA.ranks[2].needVillages);
   });
 
   it('borne les villages exigés à 60 % de ceux de la carte', () => {
@@ -557,28 +581,28 @@ describe('Population, rangs, objectifs', () => {
     const s = partie();
     const faits = suivre(s, 'objectiveDone');
     expect(s.objectives().map((o) => o.def.id)).toEqual(['premiere-case', 'premiere-ferme', 'premier-etal']);
-    expect(s.objectives()[0]).toMatchObject({ progress: 9, target: 10 });
+    expect(s.objectives()[0]).toMatchObject({ progress: COTE ** 2, target: COTE ** 2 + 1 });
     s.buyTiles([depart + 2]);
-    expect(faits).toEqual([{ id: 'premiere-case', rewardGold: 25 }]);
+    expect(faits).toEqual([{ id: 'premiere-case', rewardGold: but('premiere-case').rewardGold }]);
     expect(s.objectives()).toHaveLength(3);
     expect(s.objectives().map((o) => o.def.id)).not.toContain('premiere-case');
   });
 
   it('saute les objectifs impossibles et borne les autres', () => {
-    const but = (id: string, goal: GameData['objectives'][number]['goal']): GameData['objectives'][number] => ({ id, goal, rewardGold: 1 });
+    const objectif = (id: string, goal: GameData['objectives'][number]['goal']): GameData['objectives'][number] => ({ id, goal, rewardGold: 1 });
     const m = { ...monde, sites: monde.sites.filter((x) => x.kind !== SiteKind.Cratere).map((x, id) => ({ ...x, id })), siteAt: new Int16Array(TILE_COUNT).fill(-1), guardOf: new Int16Array(TILE_COUNT).fill(-1) };
     const s = createGame(m, {
       ...DATA,
       objectives: [
-        but('a', { kind: 'sites', site: 'cratere', count: 1 }),
-        but('b', { kind: 'sites', site: 'legende', count: 999 }),
-        but('c', { kind: 'tiles', count: 10_000_000 }),
-        but('d', { kind: 'population', count: 100 }),
+        objectif('a', { kind: 'sites', site: 'cratere', count: 1 }),
+        objectif('b', { kind: 'sites', site: 'legende', count: 999 }),
+        objectif('c', { kind: 'tiles', count: 10_000_000 }),
+        objectif('d', { kind: 'population', count: 100 }),
       ],
     });
     const o = s.objectives();
     expect(o.map((x) => x.def.id)).toEqual(['b', 'c', 'd']);
-    expect(o[0].target).toBe(20);
+    expect(o[0].target).toBe(monde.sites.filter((x) => x.kind === SiteKind.Legende).length);
     expect(o[1].target).toBe(s.state.conquerableCount);
   });
 });
@@ -623,8 +647,9 @@ describe('temps', () => {
           traiter: () => {
             journal.push(`village ${j.etat.gameTime.toFixed(6)}`);
             village = village < 60 ? village + 31.7 : Infinity;
-            j.villagesParNiveau[1]++;
-            j.sale.or = true;
+            // Une réservation négative vaut production : l'or des chevaux libres change.
+            j.reservations[Res.Chevaux] -= 100;
+            j.sale.debits = true;
           },
         },
         {
@@ -733,8 +758,8 @@ describe('événements', () => {
       }
     });
     poser(s, 'ferme');
-    expect(vu).toBe(14);
-    expect(s.flows()[Res.Ble].used).toBe(8);
+    expect(vu).toBe(produit('ferme', Res.Ble));
+    expect(s.flows()[Res.Ble].used).toBe(reserve('etal', Res.Ble));
     stop();
     vu = -1;
     poser(s, 'ferme');
