@@ -340,4 +340,10 @@ La Population arrive à l'étape 2, les forteresses à l'étape 4.
 
 À construire à l'étape 3, sauf l'effet sur les troupes, à l'étape 4.
 
+## Ajout 14 : précisions de style et de géographie
+
+- **Style** : rendu peint, plus détaillé, dans l'esprit des jeux de stratégie médiévaux par navigateur (sans rien copier). Carte « illustrée » sans grille visible : sols fondus aux bords organiques, motifs semés (collines, pics, arbres), chemins sinueux, étiquettes de lieux, ressources compactes en haut et onglets en bas sur téléphone.
+- **Niveaux de bâtiment** : on doit voir la structure du bâtiment évoluer d'un niveau à l'autre (au moins 3 stades), pas seulement une couleur ou un insigne.
+- **Bords de la carte** : pas besoin que ce soit toujours des îles et de l'océan tout autour. La fin de la carte peut finir par de la terre ou des montagnes, car la carte pourra être agrandie plus tard et ce sera une belle continuité.
+
 **Conséquences sur le mandat initial** : partout où il est écrit « 20 ressources », lire « 32 ressources » ; les armes ont 7 niveaux (le Fer céleste, niveau 7, reste facultatif). Le critère de fin devient : « les 32 ressources, les recettes, les améliorations, la navigation et les niveaux d'armes fonctionnent et servent à quelque chose ». Le robot doit aussi coloniser au moins une île et soumettre la capitale insulaire.
