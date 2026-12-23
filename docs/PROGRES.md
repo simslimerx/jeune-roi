@@ -60,3 +60,4 @@ Branche de travail : `claude/wonderful-wozniak-kkotpj`, fusionnée dans `main` �
 ## Publications
 
 - **v0.1.0** (commit 05b62fc) : visionneuse de carte (générateur + rendu, test de charge `?perf`), catalogue (`catalogue.html`, 117 images sur 348), planche de style peinte (`planche.html`). Vérifié sur copie propre (tsc, build, 83 tests) et sur le site en ligne (3 pages, aucune erreur de console en profil téléphone). Performance sur vrai téléphone : à mesurer par le commanditaire.
+- **5 niveaux de bâtiment** (demande du commanditaire) : 3 de base + 2 par la recherche, 5 stades d'image. Château, camp et remparts restent à 3 (leurs règles ont 3 niveaux).
