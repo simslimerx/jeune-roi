@@ -1183,7 +1183,7 @@ export interface PurchaseQuote {
   totalCost: number;
   /** Nombre de cases refusées par raison. */
   rejected: Partial<Record<FailReason, number>>;
-  /** Débits libres manquants pour les cases refusées pour 'debit'. */
+  /** Pour les cases refusées pour 'debit' : ce qui MANQUE (exigé − libre), pas le total exigé. */
   missingFlows: Flow[];
   affordable: boolean;
   /** Cases encore permises par la Population avant ce devis (les cases au-delà sont refusées pour 'population'). */
@@ -1370,6 +1370,8 @@ export interface SaveMeta {
   config: WorldConfig;
   /** Version du générateur de carte qui a produit ce monde. */
   genVersion: number;
+  /** Nom du roi (le héros) choisi à la nouvelle partie ; le nom du royaume est `name`. Facultatif pour les anciennes sauvegardes. */
+  ruler?: string;
   savedAt: number; // Date.now()
   gameTime: number;
   rank: Rank;
