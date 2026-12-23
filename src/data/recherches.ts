@@ -94,11 +94,11 @@ const INDUSTRIE: Noeud[][] = [
     n('chaleur-perdue', 5, 360_000, entretien('forge', -0.2)),
     n('marteaux-a-eau', 6, 1_700_000, prod('forge', 0.5)),
   ],
-  [ // niveaux de bâtiment
-    n('ateliers', 1, 900, e('buildingMaxLevel', 1)),
+  [ // ateliers et niveaux de bâtiment (3 de base, 4 puis 5 par la recherche)
+    n('ateliers', 1, 900, prod('transformation', 0.1)),
     n('compagnons', 2, 3500, cout('ameliorations', -0.1)),
     n('manufactures', 3, 18_000, e('buildingMaxLevel', 1)),
-    n('corporations', 4, 90_000, e('buildingMaxLevel', 1)),
+    n('corporations', 4, 90_000, [prod('transformation', 0.15), entretien('transformation', -0.1)]),
     n('chefs-d-oeuvre', 5, 450_000, e('buildingMaxLevel', 1)),
     n('perfection', 6, 2_000_000, cout('ameliorations', -0.2)),
   ],

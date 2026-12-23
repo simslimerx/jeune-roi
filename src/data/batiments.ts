@@ -31,7 +31,7 @@ function f(...l: [Res, number][]): Flow[] {
  * dizaines. Calcul de contrôle : 5 000 bâtiments ordinaires de niveau 1, à
  * 10,9 de moyenne, font 54 000 ; avec le bonus de variété (+20 à 25 %), plus de
  * 64 000, donc plus de 500 000 cases permises : toute la terre (~330 000 cases)
- * demande environ 3 200 bâtiments de niveau 1, moins si on les améliore.
+ * demande environ 3 200 bâtiments de niveau 1, ou 800 de niveau 5 (× 4).
  */
 const POPULATION: Record<string, number> = {
   'chateau': 30, 'tour': 6, 'eglise': 12, 'manoir': 25, 'cathedrale': 60,
@@ -248,27 +248,30 @@ const LISTE: Omit<BuildingDef, 'type'>[] = [
   // ── Commerce : des débits contre de l'or ──
   // Seule source d'or illimitée : countCostStep y est volontairement fort (mais
   // toujours linéaire), sinon les revenus s'emballent dès la deuxième heure.
+  // levelCostMult baisse du petit au grand commerce pour que le niveau 5 reste
+  // un bon achat : seul, il se rembourse (or des marchés ×3) en ~80 min pour un
+  // étal, ~6 h pour une halle, ~10 h pour une guilde, autant qu'en bâtir une 23e.
   b('etal', 'commerce', 0, 60, ['commerce'], {
-    consumes: f([Res.Ble, 8]), goldPerMin: 20, countCostStep: 0.55, levelCostMult: 3.2, adjacency: voisins(['ferme'], 0.08, 3),
+    consumes: f([Res.Ble, 8]), goldPerMin: 20, countCostStep: 0.55, levelCostMult: 3, adjacency: voisins(['ferme'], 0.08, 3),
   }),
   b('marche', 'commerce', 1, 420, ['commerce'], {
-    consumes: f([Res.Planches, 5], [Res.Laine, 5]), goldPerMin: 60, countCostStep: 0.5, levelCostMult: 3.2, adjacency: voisins(['royal'], 0.15, 2, 5),
+    consumes: f([Res.Planches, 5], [Res.Laine, 5]), goldPerMin: 60, countCostStep: 0.5, levelCostMult: 2.8, adjacency: voisins(['royal'], 0.15, 2, 5),
   }),
   b('taverne', 'commerce', 2, 2200, ['commerce'], {
-    consumes: f([Res.Biere, 6], [Res.Pain, 6]), goldPerMin: 130, countCostStep: 0.5, levelCostMult: 3.2, adjacency: voisins(['vivres'], 0.08, 4),
+    consumes: f([Res.Biere, 6], [Res.Pain, 6]), goldPerMin: 130, countCostStep: 0.5, levelCostMult: 2.6, adjacency: voisins(['vivres'], 0.08, 4),
   }),
   b('halle', 'commerce', 3, 11_000, ['commerce'], {
-    consumes: f([Res.Etoffe, 6], [Res.Cuir, 5], [Res.Outils, 5]), goldPerMin: 300, countCostStep: 0.5, levelCostMult: 3.2, adjacency: voisins(['artisanat'], 0.08, 4),
+    consumes: f([Res.Etoffe, 6], [Res.Cuir, 5], [Res.Outils, 5]), goldPerMin: 300, countCostStep: 0.5, levelCostMult: 2.3, adjacency: voisins(['artisanat'], 0.08, 4),
   }),
   b('comptoir', 'commerce', 4, 36_000, ['commerce', 'maritime'], {
-    needsUnlock: true, needsNavigable: true, consumes: f([Res.Vivres, 8], [Res.Sel, 6], [Res.Etoffe, 6]), goldPerMin: 560, countCostStep: 0.5, levelCostMult: 3.2,
+    needsUnlock: true, needsNavigable: true, consumes: f([Res.Vivres, 8], [Res.Sel, 6], [Res.Etoffe, 6]), goldPerMin: 560, countCostStep: 0.5, levelCostMult: 2.1,
     adjacency: voisins(['maritime'], 0.1, 4, 5),
   }),
   b('hotel-monnaie', 'commerce', 4, 45_000, ['commerce'], {
-    needsUnlock: true, consumes: f([Res.Argent, 6], [Res.Charbon, 6]), goldPerMin: 650, countCostStep: 0.5, levelCostMult: 3.2, adjacency: voisins(['royal'], 0.15, 2, 5),
+    needsUnlock: true, consumes: f([Res.Argent, 6], [Res.Charbon, 6]), goldPerMin: 650, countCostStep: 0.5, levelCostMult: 2.1, adjacency: voisins(['royal'], 0.15, 2, 5),
   }),
   b('guilde', 'commerce', 5, 260_000, ['commerce'], {
-    needsUnlock: true, consumes: f([Res.Bijoux, 3], [Res.Vin, 8], [Res.Acier, 6]), goldPerMin: 1900, countCostStep: 0.55, levelCostMult: 3.2, adjacency: voisins(['commerce'], 0.06, 5),
+    needsUnlock: true, consumes: f([Res.Bijoux, 3], [Res.Vin, 8], [Res.Acier, 6]), goldPerMin: 1900, countCostStep: 0.55, levelCostMult: 1.9, adjacency: voisins(['commerce'], 0.06, 5),
   }),
 
   // ── Militaire ──

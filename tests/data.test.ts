@@ -86,6 +86,15 @@ describe('bâtiments', () => {
     expect(buildings.filter((b) => b.fixedMaxLevel).map((b) => b.id).sort()).toEqual(['camp', 'chateau', 'forge-celeste', 'porte', 'rempart', 'tour-rempart']);
   });
 
+  it('garde les niveaux 4 et 5 intéressants', () => {
+    for (const b of buildings.filter((x) => x.category === 'commerce')) {
+      // Le niveau 5 ne coûte pas plus, par or gagné, que le 160e étal ou le 25e grand commerce.
+      const nieme = b.levelCostMult ** 4 / b.countCostStep;
+      expect(nieme, b.id).toBeLessThan(b.unlockRank === 0 ? 160 : b.unlockRank >= 4 ? 45 : 130);
+    }
+    for (const b of buildings.filter((x) => x.category === 'recolte' || x.category === 'transformation')) if (!b.fixedMaxLevel) expect(b.levelCostMult ** 4, b.id).toBeLessThanOrEqual(16);
+  });
+
   it('impose les règles du mandat', () => {
     expect(bat('chateau')).toMatchObject({ limit: 1, maxLevel: 3, military: 'camp' });
     expect(bat('forge-celeste')).toMatchObject({ limit: 1, needsUnlock: true });
@@ -149,7 +158,11 @@ describe('bâtiments', () => {
     expect(p.tilesBase + p.tilesPerPop * 5000 * moyenne).toBeGreaterThan(350_000);
     // Assez de niveaux pour le niveau maximal possible.
     const plus = [...rangs, ...recherches].reduce((s, e) => s + (e.kind === 'buildingMaxLevel' ? e.value : 0), 0);
-    expect(p.populationLevelMult.length).toBeGreaterThanOrEqual(Math.max(...buildings.map((b) => b.maxLevel)) + plus);
+    expect(plus).toBe(2);
+    expect(p.populationLevelMult.length).toBe(5);
+    for (const b of buildings.filter((x) => !x.fixedMaxLevel)) expect(b.maxLevel + plus, b.id).toBe(5);
+    // Cinq niveaux réduisent beaucoup le nombre de bâtiments nécessaires : 1 000 au niveau 5 permettent déjà ~350 000 cases.
+    expect(p.tilesPerPop * 1000 * moyenne * p.populationLevelMult[4]!).toBeGreaterThan(330_000);
   });
 });
 

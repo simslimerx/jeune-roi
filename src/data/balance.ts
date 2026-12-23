@@ -12,7 +12,7 @@
  *
  * D'où viennent ces chiffres : un petit modèle glouton hors dépôt (sans
  * géographie ni armée, voisinage moyen +20 %, aucun temps perdu à cliquer) donne
- * 157 à 10 min, 1 530 à 1 h, 111 000 à 5 h, 5 400 000 à 15 h. Un joueur humain
+ * 157 à 10 min, 1 500 à 1 h, 139 000 à 5 h, 8 600 000 à 15 h. Un joueur humain
  * est supposé avancer à ~60 % de ce rythme après la première heure : c'est une
  * HYPOTHÈSE, à confirmer avec le robot joueur sur la vraie simulation. Dans ce
  * modèle, le plafond de cases de la Population n'est jamais atteint, avec 400
@@ -21,7 +21,7 @@
  * Leviers, si la partie va trop vite ou trop lentement :
  *   - countCostStep et levelCostMult des commerces (levier principal) ;
  *   - tileDistScale (prix des cases lointaines) ;
- *   - villageGold et villageGrowSec (~1/4 du revenu en fin de partie).
+ *   - villageGold et villageGrowSec (~1/4 du revenu quand toute la terre est possédée).
  *
  * Prix d'une case : base × (1 + (dist / 38)^1,7) × (1 − rabais d'Autorité).
  *   Plaine (base 10) : 14 à 22 cases du château, 26 à 50, 62 à 100, 178 à 200, 345 à 300.
@@ -74,12 +74,12 @@ export const EQUILIBRAGE: BalanceConfig = {
   warehouseRadius: 10,
   warehouseGenericEffect: { kind: 'prodMult', target: '*', value: 0.04 },
 
-  // Formules de départ du commanditaire. Le tableau des niveaux va jusqu'à 7 :
-  // 3 de base + 4 par la recherche. Repères sans effet : P = 100 donne 1 200
+  // Formules de départ du commanditaire. 5 niveaux de bâtiment :
+  // 3 de base + 2 par la recherche. Repères sans effet : P = 100 donne 1 200
   // cases, 300 soldats, 4 camps ; P = 50 000 donne 400 400 cases. Dans la première
   // heure (~50 bâtiments, P ~ 550) : 4 800 cases permises pour ~800 possédées.
   population: {
-    populationLevelMult: [1, 1.6, 2.3, 3, 3.8, 4.6, 5.5],
+    populationLevelMult: [1, 1.6, 2.3, 3.1, 4],
     varietyPerType: 0.004,
     varietyMax: 0.25,
     tilesBase: 400,
