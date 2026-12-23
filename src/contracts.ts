@@ -1641,7 +1641,11 @@ export interface ArtAtlas {
  * Fourni par src/art/ (`export const ART: ArtApi`). Tout est dessiné par code.
  *
  * Clés de l'atlas et de svg() :
- *   't.<terrain>.<v>'   tuile de terrain, terrain = 0..10, v = 0..3 (variantes), carrée, bord à bord
+ *   't.<terrain>.<v>'   tuile de terrain complète (sol + motif ; sert au catalogue et à l'interface), terrain = 0..10, v = 0..3 (variantes), carrée, bord à bord
+ *   'g.<terrain>.<v>'   SOL seul du terrain (texture peinte sans objets, raccord parfait, v = 0..3) : le shader de la carte
+ *                       fond les frontières entre terrains voisins (bords organiques, pas de grille visible)
+ *   'm.<terrain>.<v>'   MOTIF du terrain sur fond transparent (bouquet d'arbres, colline, pic enneigé, roseaux, vagues, touffes ;
+ *                       v = 0..5), plus grand que la case et ancré en bas : semé par le rendu avec un décalage aléatoire
  *   'd.<deposit>'       marque de gisement 1..9, fond transparent, posée sur la tuile
  *   'b.<id>'            bâtiment (id de BuildingDef), fond transparent
  *   'b.<id>@<n>'        le même bâtiment au niveau n >= 2 (plus grand, plus riche) ; absent => 'b.<id>' avec un insigne de niveau
