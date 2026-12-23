@@ -207,7 +207,7 @@ export const enum TileFlag {
 
 // ─────────────────────────── Ressources ───────────────────────────
 
-/** Les 31 ressources-débits. L'or n'en fait pas partie : c'est le seul stock. */
+/** Les 32 ressources-débits. L'or n'en fait pas partie : c'est le seul stock. */
 export const enum Res {
   Bois = 0,
   Pierre = 1,
@@ -240,15 +240,16 @@ export const enum Res {
   Vin = 28, // vignoble sur colline ; luxe : or des villes et des cités
   Miel = 29, // rucher en forêt ou prairie ; bonus aux fermes voisines, recettes
   Gemmes = 30, // pierres précieuses (rubis, saphirs, émeraudes)
+  ArmesBois = 31, // armes en bois (gourdins, lances, arcs simples) : planches seulement, atelier peu coûteux, rang Village
 }
-export const RES_COUNT = 31;
+export const RES_COUNT = 32;
 
 /** Clés texte stables des ressources (index = Res). Servent aux sauvegardes et aux icônes. */
 export const RES_KEYS = [
   'bois', 'pierre', 'argile', 'ble', 'houblon', 'laine', 'poisson', 'sel', 'minerai', 'charbon',
   'planches', 'briques', 'farine', 'pain', 'biere', 'etoffe', 'vivres', 'fer', 'outils', 'armes',
   'diamants', 'argent', 'cuir', 'acier', 'damas', 'bijoux',
-  'celeste', 'chevaux', 'vin', 'miel', 'gemmes',
+  'celeste', 'chevaux', 'vin', 'miel', 'gemmes', 'armesbois',
 ] as const;
 export type ResKey = (typeof RES_KEYS)[number];
 
@@ -345,7 +346,7 @@ export type Effect =
   /**
    * Débloque un bâtiment ('b:scierie'), une unité ('u:cavalier'), un ordre
    * ('o:volee'), un bateau ('s:marchand'), un niveau de bateau ('sl:2', 'sl:3'),
-   * un niveau d'armes ('armes:2'..'armes:6') ou une fonction ('f:achat-auto').
+   * un niveau d'armes ('armes:2'..'armes:7') ou une fonction ('f:achat-auto').
    */
   | { kind: 'unlock'; what: string };
 
@@ -482,17 +483,24 @@ export interface UnitDef {
   needs: Flow | null;
 }
 
-/** Niveau d'armes : 1 fer, 2 cuir, 3 acier, 4 argent, 5 acier de Damas, 6 fer céleste (facultatif). */
-export type WeaponTier = 1 | 2 | 3 | 4 | 5 | 6;
+/** Niveau d'armes : 1 bois, 2 fer, 3 cuir, 4 acier, 5 argent, 6 acier de Damas, 7 fer céleste (facultatif). */
+export type WeaponTier = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export interface WeaponTierDef {
   tier: WeaponTier;
-  key: string; // 'fer', 'cuir', 'acier', 'argent', 'damas', 'celeste'
-  /** Débits LIBRES exigés (condition, non consommés). Le niveau n exige aussi tous les niveaux inférieurs. Niveau 1 : Armes. */
+  key: string; // 'bois', 'fer', 'cuir', 'acier', 'argent', 'damas', 'celeste'
+  /**
+   * Débits LIBRES exigés (condition, non consommés). Niveau 1 : armes en bois.
+   * Niveau 2 : armes (fer). Le niveau n >= 3 exige aussi les conditions des
+   * niveaux 2..n-1. Le niveau 1 (bois) n'est PAS exigé par les suivants, et
+   * n'a besoin d'aucune recherche.
+   */
   needs: Flow[];
-  /** Bâtiment unique exigé en état de marche (niveau 6 : 'forge-celeste', qui réserve fer céleste + Damas). Sinon null. */
+  /** Unités utilisables à ce niveau ; null = toutes les unités débloquées. Niveau 1 (bois) : lanciers et archers seulement. */
+  units: UnitId[] | null;
+  /** Bâtiment unique exigé en état de marche (niveau 7 : 'forge-celeste', qui réserve fer céleste + Damas). Sinon null. */
   building: string | null;
-  /** Effet spécial en bataille (niveau 6 : 'eclat-celeste'). Sinon null. Les unités sont alors légèrement lumineuses. */
+  /** Effet spécial en bataille (niveau 7 : 'eclat-celeste'). Sinon null. Les unités sont alors légèrement lumineuses. */
   special: string | null;
   /** Multiplicateurs appliqués à toutes les unités. */
   attaque: number;
@@ -602,6 +610,13 @@ export interface BalanceConfig {
   /** Armée : groupes = baseGroups + plancher(min(armesLibres/a, painLibre/p, vivresLibres/v)) + effets ; max 12. */
   armyBaseGroups: number;
   armyFlowPerGroup: { armes: number; pain: number; vivres: number };
+  /**
+   * Milice : avec des armes en bois et du pain seulement (sans vivres salés),
+   * groupesMilice = min(max, plancher(min(armesBoisLibres/armesBois, painLibre/pain))).
+   * Taille de l'armée = baseGroups + max(groupesMilice, groupesRéguliers) + effets.
+   * Tant que le niveau d'armes actif est 1 (bois), seuls lanciers et archers sont possibles.
+   */
+  armyWood: { armesBois: number; pain: number; max: number };
   armyRecoverSecPerGroup: number;
   /** Soumission contre de l'or : coût par tier, par type de lieu gardé. */
   bribeCost: { camp: number; fort: number; capitale: number };
@@ -614,9 +629,10 @@ export interface BalanceConfig {
    *   'autorite'  : points de score d'Autorité (bijoux)
    *   'routes'    : mult de l'or des routes terrestres (chevaux)
    *   'villes'    : mult de l'or des villages de niveau 4 et 5, villes et cités (vin)
+   *   'garnison'  : chance en plus (0..1) que la garnison repousse seule un raid (armes en bois)
    * L'effet 'luxury' multiplie les valeurs des ressources de catégorie 'luxe'.
    */
-  flowBonuses: { res: Res; apply: 'or' | 'autorite' | 'routes' | 'villes'; perUnit: number; max: number }[];
+  flowBonuses: { res: Res; apply: 'or' | 'autorite' | 'routes' | 'villes' | 'garnison'; perUnit: number; max: number }[];
   /** Trésors : or gagné = treasureGold × tier. */
   treasureGold: number;
   /** Phare : bonus de portée et de capacité des routes partant d'un port dans son rayon. */
@@ -947,7 +963,7 @@ export interface GameSim {
   removeRoad(tiles: ArrayLike<number>): Result;
 
   // Débits et or
-  flows(): FlowLine[]; // 31 lignes, index = Res
+  flows(): FlowLine[]; // 32 lignes, index = Res
   goldRate(): GoldBreakdown;
   /** Bâtiments ralentis : pour chaque ressource en pénurie, les types consommateurs. */
   shortages(): { res: Res; ratio: number; consumers: number[] }[];
@@ -1014,7 +1030,7 @@ export interface GameSim {
 
   // Armée
   army(): ArmySlot[];
-  armySize(): { groups: number; max: number; limitedBy: 'armes' | 'pain' | 'vivres' | 'max' | null };
+  armySize(): { groups: number; max: number; limitedBy: 'armes' | 'armesbois' | 'pain' | 'vivres' | 'max' | null; milice: boolean };
   /** Niveau d'armes actif, et pour chaque niveau : débloqué ? débit suffisant ? */
   weaponTier(): { tier: WeaponTier; tiers: { def: WeaponTierDef; unlocked: boolean; supplied: boolean }[] };
   setArmyUnit(slot: number, unit: UnitId): Result;
@@ -1134,7 +1150,7 @@ export interface ArtAtlas {
  *   'b.<id>.<n>'        image d'animation n = 0..k d'un bâtiment animé (facultatif)
  *   's.<kind>.<etat>'   lieu : kind = village|camp|fort|capitale|legende|tresor|cratere ; etat = 0 (neutre/hostile) | 1 (à nous)
  *   's.village.<1..5>'  village rallié selon son niveau
- *   'u.<unit>.<camp>.<n>' unité de bataille, camp = 0 joueur | 1 ennemi, n = niveau d'armes 1..6 (6 : légèrement lumineux)
+ *   'u.<unit>.<camp>.<n>' unité de bataille, camp = 0 joueur | 1 ennemi, n = niveau d'armes 1..7 (1 bois ... 7 céleste : légèrement lumineux)
  *   'n.<ship>'          bateau vu du dessus (barque, marchand, guerre), proue vers l'est
  *   'i.<nom>'           icône : 'i.or', 'i.<ResKey>', 'i.autorite', 'i.route', 'i.<branche>'...
  *   'r.<masque>'        route, masque 0..15 des voisins reliés (N=1, E=2, S=4, O=8)

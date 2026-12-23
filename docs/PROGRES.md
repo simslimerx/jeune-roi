@@ -5,7 +5,7 @@ Branche de travail : `claude/wonderful-wozniak-kkotpj`, fusionnée dans `main` �
 
 ## Pour reprendre après une interruption
 
-1. Relire `docs/MANDAT.md` (avec les 7 ajouts à la fin), `docs/CONCEPTION.md`, `src/contracts.ts`.
+1. Relire `docs/MANDAT.md` (avec les 8 ajouts à la fin), `docs/CONCEPTION.md`, `src/contracts.ts`.
 2. Lire l'état ci-dessous et continuer à la première ligne « en cours » ou « à faire ».
 3. Le chef de projet n'écrit que les contrats, les docs et le squelette ; la production est déléguée à des sous-agents Opus (outil Agent, `model: "opus"`), un dossier par agent.
 
@@ -16,7 +16,7 @@ Branche de travail : `claude/wonderful-wozniak-kkotpj`, fusionnée dans `main` �
 - Le chef de projet ne peut pas ouvrir `simslimerx.github.io` depuis sa session (hôte non autorisé) : la vérification se fait par le statut du workflow et par `vite preview` local avec le même `base`.
 
 ### Étape 1 : fondations (en cours)
-- [x] `docs/CONCEPTION.md`, `src/contracts.ts` (avec navigation, 31 ressources, 6 niveaux d'armes, cratères)
+- [x] `docs/CONCEPTION.md`, `src/contracts.ts` (avec navigation, 32 ressources, 7 niveaux d'armes, cratères)
 - [ ] Carte : génération 700 × 700 + rendu fluide (agent Carte)
 - [ ] Planche de style (agent Images)
 - [ ] Données du jeu (agent Conception)

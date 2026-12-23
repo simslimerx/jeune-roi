@@ -190,7 +190,7 @@ Chaque étape se termine par une version jouable, vérifiée et publiée sur Git
 ## Le jeu est terminé quand
 
 - une partie va du premier clic au couronnement sans erreur, avec et sans bataille;
-- les 31 ressources (voir Ajouts 3 à 5), les recettes, les améliorations, la navigation et les 6 niveaux d'armes fonctionnent et servent à quelque chose;
+- les 32 ressources (voir Ajouts 3 à 5 et 8), les recettes, les améliorations, la navigation et les 7 niveaux d'armes fonctionnent et servent à quelque chose;
 - le robot termine la partie sur au moins 10 cartes aléatoires différentes;
 - les cibles de performance sont mesurées, avec les chiffres notés dans `docs/PROGRES.md`;
 - tu as regardé toi-même des captures de chaque écran, sur PC et sur téléphone;
@@ -276,4 +276,8 @@ Conséquences : le couronnement a lieu quand toutes les capitales choisies sont 
 
 L'ajout de lieux en cours de partie est prévu dans les contrats et la sauvegarde dès maintenant ; cette partie se construit à l'étape 5, après le couronnement.
 
-**Conséquences sur le mandat initial** : partout où il est écrit « 20 ressources », lire « 31 ressources » ; les armes ont 6 niveaux. Le critère de fin devient : « les 31 ressources, les recettes, les améliorations, la navigation et les niveaux d'armes fonctionnent et servent à quelque chose » (le niveau 6 reste facultatif pour finir). Le robot doit aussi coloniser au moins une île et soumettre la capitale insulaire.
+## Ajout 8 : les Armes en bois (32e ressource, 7 niveaux d'armes)
+
+Une 32e ressource, facile et disponible tôt : les **Armes en bois** (gourdins, lances et arcs simples). Fabriquées avec des planches seulement, dans un petit atelier peu coûteux, débloqué au rang Village. Débit par minute comme les autres. Elles deviennent le premier niveau d'armes, avant le fer. L'ordre complet passe à 7 niveaux : bois, fer, cuir, acier, argent, acier de Damas, Fer céleste. Elles permettent d'avoir une petite armée de lanciers et d'archers dès le début, avec du pain seulement, sans vivres salés, pour battre les camps de bandits faciles. Quand les armes en fer sont actives, elles ne doivent pas devenir inutiles : elles servent à équiper les garnisons contre les raids et dans au moins une recette d'entrepôt, par exemple armes en bois + pain + laine = **Milice**.
+
+**Conséquences sur le mandat initial** : partout où il est écrit « 20 ressources », lire « 32 ressources » ; les armes ont 7 niveaux (le Fer céleste, niveau 7, reste facultatif). Le critère de fin devient : « les 32 ressources, les recettes, les améliorations, la navigation et les niveaux d'armes fonctionnent et servent à quelque chose ». Le robot doit aussi coloniser au moins une île et soumettre la capitale insulaire.

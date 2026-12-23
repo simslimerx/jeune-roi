@@ -46,7 +46,7 @@ Le joueur hérite d'un château au centre d'un pays de 700 × 700 cases. Il ach�
 
 ## 4. Les débits
 
-- **L'or est le seul stock**, sans plafond. Les **31 ressources** sont des débits par minute.
+- **L'or est le seul stock**, sans plafond. Les **32 ressources** sont des débits par minute.
 - Chaque bâtiment produit et/ou réserve des débits. Pour chaque ressource : `produit`, `utilisé`, `libre = produit − utilisé`.
 - **Pénurie** : si `utilisé > produit`, `ratio = produit / utilisé`, et tous les consommateurs de cette ressource tournent à ce ratio (leurs sorties, or compris, baissent d'autant, ce qui peut se propager). Rien n'est détruit. L'interface nomme la ressource en cause et les bâtiments ralentis. L'Autorité, elle, ne baisse pas.
 - **Le libre sert de condition** : conditions de région, taille de l'armée, niveaux d'armes, cavalerie, bonus de luxe regardent le débit libre sans le consommer. Garder du libre a donc toujours un intérêt.
@@ -54,7 +54,7 @@ Le joueur hérite d'un château au centre d'un pays de 700 × 700 cases. Il ach�
 - **Voisinage** : un bâtiment gagne un bonus par voisin compatible (tags) dans un petit rayon, plafonné. Un gisement sous la case multiplie la production (ou est exigé : mine de diamants, cratère).
 - Multiplicateur local d'un bâtiment = gisement × voisinage × recettes locales × malus de raid. Les effets globaux (recherches, recettes de royaume) s'appliquent par type de bâtiment. Les totaux sont tenus à jour à chaque changement, jamais recalculés en parcourant la carte à chaque image.
 
-### Les 31 ressources
+### Les 32 ressources
 
 | Catégorie | Ressources |
 |---|---|
@@ -63,18 +63,18 @@ Le joueur hérite d'un château au centre d'un pays de 700 × 700 cases. Il ach�
 | Métaux | minerai de fer, charbon, fer, acier, argent, acier de Damas, fer céleste |
 | Artisanat | laine, étoffe, cuir, sel, outils, chevaux |
 | Luxe | vin, pierres précieuses, diamants, bijoux |
-| Guerre | armes |
+| Guerre | armes en bois, armes |
 
-Chaînes : bois → planches ; argile + charbon → briques ; blé → farine → pain ; houblon + blé → bière ; laine → étoffe ; poisson + sel → vivres salés ; minerai + charbon → fer ; fer + planches → outils ; fer + charbon → armes ; fer + charbon → acier (aciérie) ; acier + argent → acier de Damas (forge royale) ; gemmes + argent → bijoux, ou diamants + argent → bijoux avec un meilleur rendement (joaillier, deux modes) ; blé → chevaux (écurie, prairie) ; cuir par élevage et tannerie en prairie ; vin par vignoble sur colline ; miel par rucher en forêt ou prairie (bonus aux fermes voisines) ; fer céleste par l'extracteur posé sur un cratère, débit très faible.
+Chaînes : bois → planches ; argile + charbon → briques ; blé → farine → pain ; houblon + blé → bière ; laine → étoffe ; poisson + sel → vivres salés ; minerai + charbon → fer ; fer + planches → outils ; fer + charbon → armes ; planches → armes en bois (atelier, peu coûteux) ; fer + charbon → acier (aciérie) ; acier + argent → acier de Damas (forge royale) ; gemmes + argent → bijoux, ou diamants + argent → bijoux avec un meilleur rendement (joaillier, deux modes) ; blé → chevaux (écurie, prairie) ; cuir par élevage et tannerie en prairie ; vin par vignoble sur colline ; miel par rucher en forêt ou prairie (bonus aux fermes voisines) ; fer céleste par l'extracteur posé sur un cratère, débit très faible.
 
-Débits libres à effet permanent (`flowBonuses`) : bijoux → or et Autorité ; vin → or des villes et cités ; chevaux → or des routes terrestres.
+Débits libres à effet permanent (`flowBonuses`) : bijoux → or et Autorité ; vin → or des villes et cités ; chevaux → or des routes terrestres ; armes en bois → garnisons plus efficaces contre les raids.
 
 Déblocage étalé sur les 7 rangs (proposition, à affiner par la Conception) :
 
 | Rang | Nouvelles ressources |
 |---|---|
 | 0 Hameau | bois, pierre, blé, planches |
-| 1 Village | poisson, laine, farine, pain, miel |
+| 1 Village | poisson, laine, farine, pain, miel, armes en bois |
 | 2 Bourg | argile, charbon, briques, houblon, bière, étoffe, cuir |
 | 3 Comté | sel, vivres salés, minerai, fer, outils, armes, chevaux |
 | 4 Duché | acier, argent, vin, gemmes |
@@ -88,7 +88,7 @@ Déblocage étalé sur les 7 rangs (proposition, à affiner par la Conception) :
 - **Pas de cumul** : une même recette ne compte qu'une fois par zone (rayon) ou une fois en tout (royaume). L'interface le dit.
 - Sans recette : petit bonus générique local, jamais rien.
 - Le **livre des recettes** garde les découvertes et affiche pour les autres un indice (nombre de ressources, une ressource révélée, une phrase).
-- Exemples imposés : Festin (pain + bière), Grand chantier (planches + pierre + outils), Campagne militaire (armes + vivres salés + étoffe), Foire (laine + sel), Haut fourneau (briques + fer + charbon), Banquet royal (vin + miel + pain), Chevalerie (chevaux + cuir + armes). Prévoir des recettes avec chacune des ressources tardives.
+- Exemples imposés : Festin (pain + bière), Grand chantier (planches + pierre + outils), Campagne militaire (armes + vivres salés + étoffe), Foire (laine + sel), Haut fourneau (briques + fer + charbon), Banquet royal (vin + miel + pain), Chevalerie (chevaux + cuir + armes), Milice (armes en bois + pain + laine). Prévoir des recettes avec chacune des ressources tardives.
 
 ## 6. Batailles
 
@@ -96,7 +96,9 @@ Déblocage étalé sur les 7 rangs (proposition, à affiner par la Conception) :
 - Atteindre un lieu gardé : **par terre** (une case possédée touche sa zone) ou **par mer** (un navire de guerre sur une route ou depuis un de nos ports du même plan d'eau, à portée ; il limite le nombre de groupes débarqués).
 - À la soumission : la zone se libère, la case du lieu nous revient (tête de pont), butin en or, bonus d'Autorité. Une capitale soumise devient une cité vassale (or, Autorité). **Toutes les capitales de la partie** soumises (`capitalsTotal`, 1 à 20) = couronnement, puis jeu libre.
 - **Armée** : nombre de groupes = base + plancher(min(armes, pain, vivres libres / coût par groupe)) + effets, 12 au maximum. Le joueur choisit le type de chaque groupe parmi les unités débloquées. Un groupe de cavaliers exige en plus du débit libre de chevaux. Après une bataille les effectifs remontent seuls avec le temps de jeu.
-- **6 niveaux d'armes** : 1 fer (armes), 2 cuir, 3 acier, 4 argent, 5 acier de Damas, 6 fer céleste. Chaque niveau : une recherche + un débit libre du matériau (le 6 exige fer céleste + Damas et la Forge céleste, bâtiment unique). Niveau actif = le plus haut dont toutes les conditions (et celles des niveaux inférieurs) sont remplies. Il renforce toutes les unités et change leur apparence ; le niveau 6 ajoute un effet spécial (éclat céleste) et des unités légèrement lumineuses. **Le niveau 6 est facultatif** : les capitales se prennent sans lui.
+- **Milice** : avec des armes en bois et du pain seulement (sans vivres salés), on lève tôt une petite armée de lanciers et d'archers (`armyWood`), assez pour les camps de bandits faciles. Taille = base + max(milice, réguliers) + effets.
+- **7 niveaux d'armes** : 1 bois (armes en bois, sans recherche), 2 fer (armes), 3 cuir, 4 acier, 5 argent, 6 acier de Damas, 7 fer céleste. À partir du niveau 2 : une recherche + un débit libre du matériau, et les conditions des niveaux 2..n-1 (le bois n'est pas exigé par les suivants). Le 7 exige fer céleste + Damas et la Forge céleste, bâtiment unique. Niveau actif = le plus haut dont les conditions sont remplies. Il renforce toutes les unités et change leur apparence ; le niveau 7 ajoute un effet spécial (éclat céleste) et des unités légèrement lumineuses. **Le niveau 7 est facultatif** : les capitales se prennent sans lui.
+- Les armes en bois restent utiles ensuite : elles équipent les garnisons (chance de repousser seul un raid, `flowBonuses` 'garnison') et servent dans des recettes (Milice : armes en bois + pain + laine).
 - Bataille : temps réel avec pause active, petite carte séparée, 2 à 5 minutes, 12 groupes au plus par camp. 5 unités : lanciers (battent la cavalerie), archers (distance, fragiles), épéistes (battent les lanciers), cavaliers (rapides, battent archers et engins), engins de siège (battent les murs, lents). 3 ordres : charge, volée de flèches, repli. Pas de combat naval.
 - `autoResolve` : résolution instantanée déterministe (garnison, robot, triche).
 - **Raids** : aucun pendant la première heure de **temps réel** de jeu. Intervalle en temps réel (jamais accéléré par la triche). Un raid perdu ne coûte ni case ni bâtiment : baisse de production locale et temporaire. Tours et garnisons les rendent rares. Les rivaux ne reprennent jamais rien.
