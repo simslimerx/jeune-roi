@@ -1,0 +1,118 @@
+/** Textes de l'écran de bataille. Les noms d'unités, de niveaux d'armes et d'effets viennent de src/data. */
+import type { BattleOrder } from '../contracts';
+
+const n = (v: number): string => Math.round(v).toLocaleString('fr-FR');
+export const pluriel = (v: number, un: string, plusieurs: string): string => `${n(v)} ${v > 1 ? plusieurs : un}`;
+
+export const TB = {
+  nombre: n,
+  titres: { camp: 'Assaut du camp', fort: 'Assaut du fort', capitale: 'Siège de la capitale', raid: 'Défense contre un raid' },
+  pillage: 'Pillage',
+  debarquement: 'Débarquement',
+  nous: 'Nos troupes',
+  ennemi: 'Ennemi',
+  garnison: 'Garnison',
+  corps: (k: number, nb: number): string => `Corps ${k} (${nb} garnisons)`,
+  roi: 'Le roi',
+  murs: (pv: number): string => `Murs : ${n(pv)} points de solidité`,
+  rempart: (nom: string, postes: number): string => `${nom} : ${pluriel(postes, 'soldat posté', 'soldats postés')}`,
+  efficacite: (p: number): string => `Entretien insuffisant : force à ${Math.round(p * 100)} %`,
+
+  chances: 'Chances de victoire',
+  avis: (p: number): string => (p >= 0.9 ? 'Victoire presque sûre' : p >= 0.65 ? 'Bataille favorable' : p >= 0.4 ? 'Issue incertaine' : p >= 0.15 ? 'Bataille risquée' : 'Défaite probable'),
+  pertesPrevues: (p: number): string => `Pertes attendues : environ ${Math.round(p * 100)} % de nos soldats`,
+  bat: 'Qui bat qui',
+  lireMarques: 'Pendant la bataille : avantage, désavantage face à la troupe combattue.',
+
+  figurines: "Une figurine représente un ou plusieurs soldats : touchez une troupe pour savoir combien.",
+
+  commencer: 'Commencer',
+  chargement: 'Préparation du terrain...',
+  auto: 'Calcul automatique',
+  retraite: 'Retraite',
+  triche: 'Victoire (triche)',
+  menu: 'Autres actions',
+  pause: 'Mettre en pause',
+  reprendre: 'Reprendre',
+  vitesse: (v: number): string => `Vitesse ${v}`,
+  enPause: 'En pause : donnez vos ordres, puis reprenez',
+  tout: 'Tout',
+
+  ordres: { charge: 'Charge', volee: 'Volée', repli: 'Repli' } as Record<BattleOrder, string>,
+  libre: 'Libre',
+  aideLibre: 'La troupe choisit elle-même ses cibles',
+  aucuneChoisie: 'Touchez une troupe, puis un lieu ou un ennemi',
+  touteArmee: "Toute l'armée",
+  groupe: (k: number): string => pluriel(k, 'formation choisie', 'formations choisies'),
+  fortContre: 'Fort contre',
+  craint: 'Craint',
+  lesMurs: 'les murs',
+
+  messages: {
+    debut: "L'ennemi est en vue.",
+    raid: 'Les pillards approchent !',
+    aller: 'En marche !',
+    attaquer: (nom: string): string => `Sus aux ${nom.toLowerCase()} !`,
+    attaquerRoi: 'Sus à leur chef !',
+    abri: "Cette troupe est à l'abri : il faut d'abord ouvrir le mur.",
+    charge: 'Chargez !',
+    volee: 'Volée de flèches !',
+    repli: 'Repli !',
+    repliTotal: "Repli ! Si toute l'armée quitte le terrain, c'est la retraite.",
+    libre: 'Combat libre.',
+    impossible: {
+      charge: 'Aucune troupe choisie ne peut charger maintenant.',
+      volee: 'Aucun tireur choisi à portée.',
+      repli: 'Cette troupe se replie déjà.',
+    } as Record<BattleOrder, string>,
+    alerte: "L'ennemi marche sur nous !",
+    breche: 'Le mur est ouvert : la brèche est au centre !',
+    brecheNous: 'Notre rempart est enfoncé !',
+    deroute: (nom: string): string => `Les ${nom.toLowerCase()} ennemis se dispersent.`,
+    derouteNous: (nom: string): string => `Nos ${nom.toLowerCase()} se dispersent.`,
+    battue: (nom: string): string => `Les ${nom.toLowerCase()} ennemis sont battus.`,
+    battueNous: (nom: string): string => `Nos ${nom.toLowerCase()} sont hors de combat.`,
+    heros: 'Le roi est blessé ! Ses hommes l\'emportent loin du combat.',
+    herosEnnemi: 'Leur chef est hors de combat.',
+    eclat: "L'éclat céleste étourdit les ennemis proches.",
+  },
+
+  confirmer: 'Battre en retraite ?',
+  confirmerTexte: "La bataille sera perdue, mais les soldats encore debout rentreront. Ceux qui se battent au corps à corps y laisseront des hommes.",
+  confirmerOui: 'Sonner la retraite',
+  confirmerNon: 'Continuer le combat',
+
+  victoire: 'Victoire',
+  defaite: 'Défaite',
+  retraiteFaite: 'Retraite',
+  recit: {
+    victoire: 'Le terrain est à nous.',
+    raid: 'Les pillards sont repoussés.',
+    pillage: 'Les abords sont vides : à nous le butin.',
+    defaite: "Nos troupes n'ont pas tenu. Les survivants rentrent au camp.",
+    temps: "La nuit tombe avant la décision : l'assaut a échoué.",
+    raidTemps: 'La nuit tombe : les pillards renoncent.',
+    retraite: 'Nos troupes ont quitté le terrain en ordre.',
+  },
+  duree: (s: number): string => `Durée : ${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s`,
+  horsCombat: 'hors de combat',
+  sur: (a: number, b: number): string => `${n(a)} sur ${n(b)}`,
+  roiBlesse: 'Le roi est blessé. Il guérira.',
+  blesses: "Une partie de nos soldats hors de combat sont seulement blessés et iront à l'infirmerie.",
+  continuer: 'Continuer',
+
+  /** Page de démonstration. */
+  demo: {
+    titre: 'Batailles : démonstration',
+    intro: 'Choisissez une bataille à essayer.',
+    scenarios: {
+      camp: ['Milice contre camp de bandits', '30 miliciens en armes de bois, 14 bandits'],
+      fort: ['Armée moyenne contre un fort muré', '300 soldats et 6 engins en armes de fer'],
+      capitale: ['Grand siège de capitale', '3 garnisons menées par le roi, armes de niveau 5 contre 6'],
+      raid: ['Raid contre un rempart de pierre', '20 archers sur le mur, 50 pillards'],
+      debarquement: ['Débarquement', "Une garnison d'armes célestes prend pied sur la côte"],
+      pillage: ["Pillage des abords d'un fort", 'Les murs ne sont pas attaqués'],
+    } as Record<string, [string, string]>,
+    resultat: 'Dernier résultat',
+  },
+};

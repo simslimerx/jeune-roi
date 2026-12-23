@@ -1,0 +1,128 @@
+/* Écran de bataille : bois sombre autour du terrain, parchemin pour lire. */
+.bat { position: absolute; inset: 0; overflow: hidden; background: #2b2118; color: #f3e6c8; font: 15px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  --bois: rgba(43, 33, 24, 0.93); --lisere: rgba(232, 197, 106, 0.38); --orc: #ffe08a; --bleu: #34609c; --rougeb: #a83a2c; --encreb: #2a1a10;
+  --hb: env(safe-area-inset-top, 0px); --bb: env(safe-area-inset-bottom, 0px); --gb: env(safe-area-inset-left, 0px); --db: env(safe-area-inset-right, 0px); }
+.bat *, .bat *::before, .bat *::after { box-sizing: border-box; }
+.bat [hidden] { display: none !important; }
+.bat h2, .bat h3, .bat p { margin: 0; }
+.bat h2, .bat h3 { font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Times New Roman', serif; line-height: 1.2; text-wrap: balance; }
+.bat button { font: inherit; color: inherit; border: 0; margin: 0; padding: 0; background: none; cursor: pointer; touch-action: manipulation; }
+.bat button:focus-visible { outline: 3px solid var(--orc); outline-offset: 2px; }
+.bat canvas.bat-terrain { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.bat img { display: block; object-fit: contain; -webkit-user-drag: none; }
+.bat svg { width: 24px; height: 24px; fill: currentColor; display: block; }
+
+/* ── En haut : la balance des forces et le temps ── */
+.bat-haut { position: absolute; left: 0; right: 0; top: 0; padding: calc(5px + var(--hb)) calc(6px + var(--db)) 6px calc(6px + var(--gb)); background: var(--bois); border-bottom: 1px solid var(--lisere); display: flex; align-items: center; gap: 6px; }
+.bat-rond { width: 48px; height: 48px; flex: none; display: grid; place-items: center; border-radius: 10px !important; background: #4a3826 !important; box-shadow: inset 0 0 0 1px var(--lisere); font-weight: 700 !important; font-size: 17px !important; }
+.bat-rond.pause { background: #dba638 !important; color: var(--encreb) !important; }
+.bat-rond.actif { box-shadow: inset 0 0 0 2px var(--orc); color: var(--orc) !important; }
+.bat-balance { flex: 1; min-width: 0; }
+.bat-camps { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bat-camps b { font-size: 17px; }
+.bat-camps span:last-child { text-align: right; }
+.bat-barre { height: 12px; display: flex; border-radius: 6px; overflow: hidden; background: var(--rougeb); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); }
+.bat-barre i { display: block; background: linear-gradient(#5b8bd0, var(--bleu)); width: 50%; border-right: 2px solid #fff3d4; transition: width 0.3s; }
+.bat-mur { display: flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 13px; line-height: 14px; }
+.bat-mur img { width: 16px; height: 16px; }
+.bat-mur div { flex: 1; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.5); overflow: hidden; }
+.bat-mur i { display: block; height: 100%; background: #d2cab6; }
+.bat-actions { position: absolute; right: calc(6px + var(--db)); top: calc(100% + 6px); display: flex; flex-direction: column; gap: 6px; z-index: 3; }
+.bat-actions button { min-height: 48px; padding: 0 16px; border-radius: 10px; background: #4a3826; box-shadow: 0 0 0 1px var(--lisere), 0 4px 14px rgba(0, 0, 0, 0.5); font-weight: 600; white-space: nowrap; }
+.bat-actions button.danger { background: #7c231a; }
+
+/* ── En bas : choisir, puis ordonner ── */
+.bat-bas { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px calc(6px + var(--db)) calc(8px + var(--bb)) calc(6px + var(--gb)); background: var(--bois); border-top: 1px solid var(--lisere); }
+.bat-choix { display: flex; align-items: center; gap: 6px; height: 24px; font-size: 14px; white-space: nowrap; overflow: hidden; }
+.bat-choix b { color: var(--orc); }
+.bat-choix img { width: 22px; height: 22px; object-position: top; }
+.bat-choix .plus { color: #b5e08e; } .bat-choix .moins { color: #ffb09a; }
+.bat-corps { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 4px 0 6px; }
+.bat-corps::-webkit-scrollbar { display: none; }
+.bat-corps button { flex: 1 0 auto; min-width: 64px; max-width: 190px; height: 46px; padding: 2px 10px; border-radius: 9px; background: #3a2c1e; box-shadow: inset 0 0 0 1px var(--lisere); text-align: left; font-size: 14px; line-height: 17px; }
+.bat-corps button.choisi { background: #5f4a22; box-shadow: inset 0 0 0 2px var(--orc); }
+.bat-corps button.tout { flex: 0 0 64px; text-align: center; font-weight: 700; }
+.bat-corps button.perdu { opacity: 0.45; }
+.bat-corps .nom { display: flex; align-items: center; gap: 4px; }
+.bat-corps .nom span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bat-corps .nom img { width: 16px; height: 16px; }
+.bat-corps .vie { display: block; height: 5px; margin-top: 4px; border-radius: 3px; background: rgba(0, 0, 0, 0.5); overflow: hidden; }
+.bat-corps .vie i { display: block; height: 100%; background: #6b97cf; }
+.bat-ordres { display: flex; gap: 8px; }
+.bat-ordre { position: relative; flex: 1; height: 66px; border-radius: 12px !important; background: linear-gradient(#7d5a34, #573c21) !important; box-shadow: inset 0 0 0 1px rgba(255, 224, 138, 0.55), 0 2px 5px rgba(0, 0, 0, 0.4); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-weight: 700 !important; font-size: 15px !important; overflow: hidden; }
+.bat-ordre svg { width: 30px; height: 30px; color: var(--orc); }
+.bat-ordre:active { transform: translateY(1px); }
+.bat-ordre.indispo { filter: saturate(0.25) brightness(0.72); }
+.bat-ordre.libre { flex: 0 0 62px; background: #3a2c1e !important; font-weight: 600 !important; font-size: 14px !important; box-shadow: inset 0 0 0 1px var(--lisere); }
+.bat-ordre.libre svg { width: 24px; height: 24px; color: inherit; }
+.bat-ordre .voile { position: absolute; inset: 0; pointer-events: none; }
+.bat-ordre .reste { position: absolute; right: 6px; top: 4px; font-size: 14px; color: #fff3d4; font-variant-numeric: tabular-nums; }
+
+.bat-message { position: absolute; left: 50%; transform: translateX(-50%); max-width: min(460px, calc(100% - 24px)); width: max-content; padding: 7px 14px; border-radius: 10px; background: rgba(28, 20, 14, 0.88); text-align: center; pointer-events: none; transition: opacity 0.25s; }
+.bat-message.pause { background: #dba638; color: var(--encreb); font-weight: 700; }
+
+/* ── Feuilles de parchemin : déploiement, confirmation, bilan ── */
+.bat-voile { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20, 14, 10, 0.45); padding: calc(10px + var(--hb)) calc(10px + var(--db)) calc(10px + var(--bb)) calc(10px + var(--gb)); z-index: 5; }
+.bat-feuille { width: min(620px, 100%); max-height: 100%; display: flex; flex-direction: column; border-radius: 12px; background: #f5e9cb; color: var(--encreb); box-shadow: 0 0 0 2px #9c6c1c, 0 14px 40px rgba(0, 0, 0, 0.55); overflow: hidden; }
+.bat-feuille .corps { padding: 14px 16px; overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 12px; }
+.bat-feuille h2 { font-size: 23px; }
+.bat-feuille h3 { font-size: 16px; margin-bottom: 4px; }
+.bat-feuille .sous { color: #6a5138; font-size: 14px; }
+.bat-feuille .boutons { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px 14px; border-top: 1px solid #d5bd88; }
+.bat-feuille .boutons button { flex: 1 1 auto; min-height: 52px; padding: 4px 14px; border-radius: 10px; background: #fff8e6; box-shadow: inset 0 0 0 2px #9c6c1c; font-weight: 700; font-size: 16px; }
+.bat-feuille .boutons button.principal { background: #35662f; color: #fff8e6; box-shadow: inset 0 0 0 2px #234a1f; flex-grow: 2; }
+.bat-feuille .boutons button.danger { background: #a62a1f; color: #fff8e6; box-shadow: inset 0 0 0 2px #6e1a12; }
+.bat-feuille .boutons button:disabled { opacity: 0.55; cursor: default; }
+.bat-face { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bat-camp { border-radius: 8px; padding: 8px 10px; background: #fff8e6; border-top: 4px solid var(--bleu); min-width: 0; }
+.bat-camp.ennemi { border-top-color: var(--rougeb); }
+.bat-camp .armee + .armee { margin-top: 6px; padding-top: 6px; border-top: 1px dashed #d5bd88; }
+.bat-camp .armee > b { display: flex; align-items: center; gap: 5px; font-size: 14px; }
+.bat-camp .armee > b img { width: 20px; height: 20px; }
+.bat-unites { display: flex; flex-wrap: wrap; gap: 2px 8px; }
+.bat-unites span { display: inline-flex; align-items: center; gap: 2px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bat-unites img { width: 30px; height: 32px; }
+.bat-jauge { height: 14px; border-radius: 7px; background: #d9b9a0; overflow: hidden; margin: 5px 0; }
+.bat-jauge i { display: block; height: 100%; }
+.bat-chances { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.bat-chances b { font-size: 24px; font-variant-numeric: tabular-nums; }
+.bat-cercle { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.bat-cercle > span { display: inline-flex; align-items: center; gap: 3px; background: #ecdcb4; border-radius: 8px; padding: 2px 6px; }
+.bat-cercle img { width: 30px; height: 32px; }
+.bat-cercle svg { width: 16px; height: 16px; color: #35662f; }
+.bat-cercle .mur { width: 26px; height: 26px; }
+.bat-marques { display: flex; align-items: center; gap: 5px; font-size: 14px; color: #6a5138; margin-top: 6px; }
+.bat-marques i { width: 0; height: 0; flex: none; border: 6px solid transparent; }
+.bat-marques .p { border-bottom: 9px solid #3f8a2c; border-top: 0; } .bat-marques .m { border-top: 9px solid #c63a2e; border-bottom: 0; }
+.bat-sceau { font: 700 34px/1.1 Georgia, serif !important; }
+.bat-sceau.v { color: #35662f; } .bat-sceau.d { color: #a62a1f; }
+.bat-pertes { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.bat-pertes td { padding: 2px 0; } .bat-pertes td:last-child { text-align: right; }
+.bat-pertes img { width: 28px; height: 30px; }
+.bat-pertes td:first-child { width: 34px; }
+.bat-pertes .un { color: #a62a1f; font-weight: 700; }
+
+@media (max-width: 480px) { .bat-camp { padding: 7px 8px; } .bat-feuille .corps { padding: 12px 12px; } .bat-feuille .boutons { padding: 10px 12px 12px; } }
+
+/* Large et haut : les actions secondaires tiennent dans la barre. */
+@media (min-width: 900px) and (min-height: 560px) {
+  .bat .bat-actions, .bat .bat-actions[hidden] { position: static; flex-direction: row; display: flex !important; }
+  .bat-actions button { box-shadow: inset 0 0 0 1px var(--lisere); }
+  .bat-menu { display: none !important; }
+  .bat-bas { left: 50%; right: auto; transform: translateX(-50%); width: 640px; bottom: 10px; border: 1px solid var(--lisere); border-radius: 14px; padding: 8px 10px 10px; }
+}
+/* Téléphone couché : les ordres passent sous le pouce droit. */
+@media (orientation: landscape) and (max-height: 559px) {
+  .bat-haut { right: 0; padding-top: calc(3px + var(--hb)); padding-bottom: 3px; }
+  .bat-rond { height: 44px; }
+  .bat-bas { left: auto; top: calc(52px + var(--hb)); width: calc(176px + var(--db)); border-top: 0; border-left: 1px solid var(--lisere); display: flex; flex-direction: column; gap: 4px; padding-bottom: calc(6px + var(--bb)); }
+  .bat-choix { min-height: 22px; height: auto; flex-wrap: wrap; white-space: normal; font-size: 13px; line-height: 16px; gap: 2px 5px; flex: none; }
+  .bat-choix .affin { display: none; }
+  .bat-corps { flex: 1; min-height: 46px; flex-direction: column; overflow-y: auto; overflow-x: hidden; margin: 0; }
+  .bat-corps button, .bat-corps button.tout { flex: 0 0 44px; max-width: none; width: 100%; }
+  .bat-ordres { flex-wrap: wrap; gap: 5px; flex: none; }
+  .bat-ordre, .bat-ordre.libre { flex: 1 1 45%; height: 56px; }
+  .bat-ordre svg { width: 26px; height: 26px; }
+  .bat-feuille { width: min(820px, 100%); }
+}
+@media (prefers-reduced-motion: reduce) { .bat * { transition: none !important; } }

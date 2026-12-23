@@ -790,7 +790,7 @@ export interface BattleSetup {
   playerEfficiency: number;
   /** Vrai si l'armée arrive par bateau (débarquement) : décor de plage, purement visuel. */
   landing: boolean;
-  /** Effets 'unitStat' actifs du joueur (recherches, recettes) ; ceux du héros sont dans heroEffects. */
+  /** Effets 'unitStat' et 'wallHp' actifs du joueur (recherches, recettes) ; ceux du héros sont dans heroEffects. */
   playerEffects: Effect[];
   heroEffects: Effect[];
   /** Ordres débloqués. */
@@ -801,6 +801,10 @@ export interface BattleSetup {
   autoWin: boolean;
   /** Lieu attaqué, ou -1 pour un raid. */
   siteId: number;
+  /** Vrai si la défense est connue (lieu espionné, ou raid) : sinon l'écran de déploiement cache la composition ennemie (« défense inconnue »). */
+  intel: boolean;
+  /** Niveau (1..3) du mur ennemi pour le dessin ; 0 s'il n'y en a pas. */
+  wallLevel: number;
   /**
    * Défense d'un raid derrière un rempart : il apparaît dans la bataille avec
    * les troupes déjà en place. `onWall` = soldats postés sur le mur au départ
@@ -972,6 +976,25 @@ export interface BalanceConfig {
   heroXpPow: number;
   heroPerLevel: Effect[];
   heroWoundSec: number;
+  /** Expérience du héros par combat : base par type × (1 + perTier × tier) ; × defeatShare en cas de défaite. */
+  heroXp: { camp: number; fort: number; capitale: number; raid: number; perTier: number; defeatShare: number };
+  /** Lieux soumis : or par minute et points d'Autorité permanents, par type (× tier pour l'or si perTier). */
+  subdued: {
+    camp: { goldPerMin: number; authority: number };
+    fort: { goldPerMin: number; authority: number };
+    capitale: { goldPerMin: number; authority: number };
+    goldPerTier: number;
+  };
+  /** Raids : secondes réelles pour répondre ; chance de repousser sans aucun défenseur ; part de morts quand l'infirmerie est pleine. */
+  raidAnswerSec: number;
+  raidUndefendedOdds: number;
+  noBedDeathShare: number;
+  /** Lits de blessés offerts par le château. */
+  castleBeds: number;
+  /** Ères en mode auto : secondes de jeu entre la fin d'une Ère et la suivante. */
+  eraAutoDelaySec: number;
+  /** Espionnage : chances minimale et maximale de réussite, part d'éclaireurs perdus s'ils sont repérés. */
+  spy: { minOdds: number; maxOdds: number; lossShare: number };
   /** Chance de trouver un objet après une victoire, par type de lieu. */
   heroItemChance: { camp: number; fort: number; capitale: number };
   /** Défense des lieux gardés : soldats = base × tier^pow, répartis selon mix (index UNIT_IDS, somme 1) ; murs. */
