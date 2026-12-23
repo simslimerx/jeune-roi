@@ -1,10 +1,14 @@
 /** Forme des terres (continent, îles) et altitude (chaînes de montagnes, piémonts). */
-import type { Rng } from '../../contracts';
-import { Bruit, MondeRefuse, N, T, borner, composantes, direction, distanceA, entier, entre, melanger } from './outils';
+import type { Rng } from '../../../contracts';
+import type { Avance } from './monde';
+import { Bruit, MondeRefuse, N, T, Tas, borner, composantes, direction, distanceA, entier, entre, melanger } from './outils';
 
-/** Part visée de la carte pour le continent du départ (règle : au moins 55 %). */
-const PART_CONTINENT = 0.572;
-const PART_CONTINENT_MAX = 0.635;
+/** Part visée de la carte pour le continent, selon le nombre de côtés terrestres (règle : au moins 55 %). */
+const PART_CONTINENT = [0, 0.585, 0.605, 0.65];
+/** Marge admise au-dessus de la part visée (un isthme peut ajouter une région d'un coup). */
+const EXCES_MAX = 0.05;
+/** Une mer coupée du reste n'est gardée que si elle sort de la carte et dépasse cette taille. */
+const MER_MIN = 6000;
 
 export interface Terres {
   /** 0 mer, 1 continent, 2 île. */
@@ -15,31 +19,83 @@ export interface Terres {
   iles: { x: number; y: number; r: number }[];
 }
 
+/**
+ * Bords de la carte. Un côté terrestre laisse le pays continuer jusqu'au cadre
+ * (la carte sera agrandie un jour) ; un côté maritime finit en haute mer.
+ * profil[côté] : part terrestre en 0 et en 1 le long du côté (différentes = côté mixte).
+ */
+interface Cotes {
+  /** Ouest, est, nord, sud. */
+  profil: [number, number][];
+  nbTerre: number;
+}
+function choisirCotes(alea: Rng): Cotes {
+  const h = alea();
+  const nbTerre = h < 0.36 ? 1 : h < 0.8 ? 2 : 3;
+  const ordre = [0, 1, 2, 3];
+  for (let k = 3; k > 0; k--) {
+    const j = Math.floor(alea() * (k + 1));
+    [ordre[k], ordre[j]] = [ordre[j], ordre[k]];
+  }
+  const profil: [number, number][] = [[0, 0], [0, 0], [0, 0], [0, 0]];
+  for (let k = 0; k < nbTerre; k++) profil[ordre[k]] = [1, 1];
+  // Parfois un côté de plus, terrestre sur une moitié seulement, dans le prolongement d'un côté terrestre.
+  if (nbTerre < 3 && alea() < 0.4) {
+    const c = ordre[nbTerre];
+    const debut = c < 2 ? 2 : 0; // côté voisin qui touche son début ; le suivant touche sa fin
+    if (profil[debut][0] && !profil[debut + 1][0]) profil[c] = [1, 0];
+    else if (profil[debut + 1][0] && !profil[debut][0]) profil[c] = [0, 1];
+  }
+  return { profil, nbTerre };
+}
+/** Part terrestre (0..1) du côté c à la hauteur t (en cases). */
+function partTerrestre(cotes: Cotes, c: number, t: number): number {
+  const [a, b] = cotes.profil[c];
+  if (a === b) return a;
+  const s = borner((t / T - 0.36) / 0.2, 0, 1);
+  return a + (b - a) * s * s * (3 - 2 * s);
+}
+
 const bord = (x: number, y: number): number => Math.min(x, y, T - 1 - x, T - 1 - y);
 
-export function construireTerres(alea: Rng, graine: number): Terres {
-  const forme = champContinent(alea, graine);
-  const terre = seuilContinent(forme);
+export function construireTerres(alea: Rng, graine: number, avance: Avance): Terres {
+  const cotes = choisirCotes(alea);
+  const forme = champContinent(alea, graine, cotes, (p) => avance(p * 0.55));
+  const terre = seuilContinent(forme, PART_CONTINENT[cotes.nbTerre]);
+  avance(0.72);
   const iles = poserIles(alea, graine, terre);
+  avance(0.85);
 
-  // Mers fermées : comblées (la mer reste d'un seul tenant, ouverte sur le bord de la carte).
+  // Mers fermées et petites criques du cadre : comblées. Il reste un océan, ou deux
+  // quand les terres traversent la carte de part en part.
   const mer = new Uint8Array(N);
   for (let i = 0; i < N; i++) mer[i] = terre[i] ? 0 : 1;
   const cm = composantes(mer, false);
-  const ocean = cm.num[0];
-  for (let i = 0; i < N; i++) if (mer[i] && cm.num[i] !== ocean) terre[i] = 3;
+  const ouverte = new Uint8Array(cm.tailles.length);
+  for (let k = 0; k < T; k++) for (const i of [k, (T - 1) * T + k, k * T, k * T + T - 1]) ouverte[cm.num[i]] = 1;
+  for (let i = 0; i < N; i++) if (mer[i] && (!ouverte[cm.num[i]] || cm.tailles[cm.num[i]] < MER_MIN)) terre[i] = 3;
   // Poussières de terre retirées, puis étiquetage définitif.
   const ct = composantes(terre, false);
   for (let i = 0; i < N; i++) {
     const c = ct.num[i];
     terre[i] = c === 0 || ct.tailles[c] < 14 ? 0 : c === 1 ? 1 : 2;
   }
+  if (ct.tailles.filter((n, c) => c > 1 && n >= 500).length < 7 || !(ct.tailles[3] >= 3000)) throw new MondeRefuse("pas assez d'îles");
+  // Un vrai bord terrestre et un vrai large, mesurés sur le résultat.
+  const parts = [0, 0, 0, 0];
+  for (let k = 0; k < T; k++) {
+    if (terre[k * T]) parts[0]++;
+    if (terre[k * T + T - 1]) parts[1]++;
+    if (terre[k]) parts[2]++;
+    if (terre[(T - 1) * T + k]) parts[3]++;
+  }
+  if (Math.max(...parts) < 0.55 * T || Math.min(...parts) > 0.28 * T) throw new MondeRefuse('bords mal répartis');
   for (let i = 0; i < N; i++) mer[i] = terre[i] ? 0 : 1;
   return { terre, dMer: distanceA(mer), iles };
 }
 
 /** Champ « éloignement du cœur du continent » : petit = terre. */
-function champContinent(alea: Rng, graine: number): Float32Array {
+function champContinent(alea: Rng, graine: number, cotes: Cotes, avance: Avance): Float32Array {
   const b1 = new Bruit(melanger(graine, 11));
   const b2 = new Bruit(melanger(graine, 12));
   const b3 = new Bruit(melanger(graine, 13));
@@ -57,6 +113,11 @@ function champContinent(alea: Rng, graine: number): Float32Array {
   const dirs: [number, number][] = [];
   for (let essai = 0; dirs.length < nb && essai < 60; essai++) {
     const d = direction(alea);
+    // Jamais depuis un côté terrestre : un golfe vient du large.
+    const sx = cx + d[0] * 360;
+    const sy = cy + d[1] * 360;
+    const c = Math.abs(d[0]) > Math.abs(d[1]) ? (d[0] < 0 ? 0 : 1) : d[1] < 0 ? 2 : 3;
+    if (partTerrestre(cotes, c, c < 2 ? sy : sx) > 0) continue;
     if (dirs.every((e) => e[0] * d[0] + e[1] * d[1] < 0.35)) dirs.push(d);
   }
   for (const [dx0, dy0] of dirs) {
@@ -82,12 +143,18 @@ function champContinent(alea: Rng, graine: number): Float32Array {
   }
 
   for (let y = 0; y < T; y++) {
+    if (y % 140 === 0) avance(y / T);
     for (let x = 0; x < T; x++) {
       const i = y * T + x;
       const wx = x + 46 * b2.fbm(x / 95, y / 95, 3);
       const wy = y + 46 * b2.fbm(x / 95 + 50, y / 95 + 50, 3);
-      const px = wx - cx;
-      const py = wy - cy;
+      // Vers un côté terrestre les distances sont comprimées : le « cœur » du continent s'étire au-delà du cadre.
+      let px = wx - cx;
+      let py = wy - cy;
+      const tx = partTerrestre(cotes, px < 0 ? 0 : 1, wy);
+      const ty = partTerrestre(cotes, py < 0 ? 2 : 3, wx);
+      px *= 1 - 0.68 * tx;
+      py *= 1 - 0.68 * ty;
       const u = (px * ux + py * uy) / etire;
       const v = (-px * uy + py * ux) * etire;
       const rond = Math.sqrt(u * u + v * v);
@@ -100,11 +167,17 @@ function champContinent(alea: Rng, graine: number): Float32Array {
       const ry = -x * vy + y * vx;
       q += 0.6 * b1.fbm(rx / 190, ry / 190, 3) + 0.3 * b3.fbm(rx / 58, ry / 58, 5);
       q += golfe[gy * T + gx];
-      // Le cadre repousse la terre, à une distance qui ondule : aucune côte rectiligne.
-      const b = bord(x, y);
+      // Un côté maritime repousse la terre, à une distance qui ondule : aucune côte rectiligne.
       const marge = 58 + 75 * b2.fbm(x / 62 + 90, y / 62 - 30, 3);
-      if (b < marge) q += ((marge - b) / 45) * ((marge - b) / 45) * 0.9;
-      f[i] = b < 9 ? 1e6 : q;
+      for (let c = 0; c < 4; c++) {
+        const b = c === 0 ? x : c === 1 ? T - 1 - x : c === 2 ? y : T - 1 - y;
+        if (b >= marge) continue;
+        const large = 1 - partTerrestre(cotes, c, c < 2 ? wy : wx);
+        if (large === 0) continue;
+        q += ((marge - b) / 45) * ((marge - b) / 45) * 0.9 * large;
+        if (b < 9 && large > 0.5) q = 1e6;
+      }
+      f[i] = q;
     }
   }
   return f;
@@ -127,41 +200,42 @@ function tamponner(champ: Float32Array, cx: number, cy: number, rayon: number, g
   }
 }
 
-/** Cherche le niveau de la mer qui donne au continent central la superficie voulue. */
-function seuilContinent(f: Float32Array): Uint8Array {
-  const masque = new Uint8Array(N);
-  const file = new Int32Array(N);
+/**
+ * Cherche le niveau de la mer qui donne au continent central la superficie
+ * voulue : la terre s'étend depuis le centre, toujours par la case la plus
+ * basse, jusqu'à la surface demandée.
+ */
+function seuilContinent(f: Float32Array, part: number): Uint8Array {
+  const masque = new Uint8Array(N); // 1 continent, 3 en attente dans le tas
+  const tas = new Tas(N);
   const centre = (T >> 1) * T + (T >> 1);
-  const aire = (seuil: number): number => {
-    masque.fill(0);
-    if (f[centre] >= seuil) return 0;
-    let h = 0;
-    let n = 0;
-    file[h++] = centre;
-    masque[centre] = 1;
-    while (n < h) {
-      const c = file[n++];
-      // Le bord de la carte est toujours en mer : pas de test de débordement.
-      for (let k = 0; k < 4; k++) {
-        const j = k === 0 ? c - 1 : k === 1 ? c + 1 : k === 2 ? c - T : c + T;
-        if (!masque[j] && f[j] < seuil) {
-          masque[j] = 1;
-          file[h++] = j;
-        }
-      }
+  tas.ajouter(f[centre], centre);
+  masque[centre] = 3;
+  let haut = -Infinity;
+  let n = 0;
+  while (tas.taille > 0) {
+    const c = tas.retirer();
+    if (f[c] > haut) {
+      if (n >= part * N) break;
+      haut = f[c];
     }
-    return n;
-  };
-  let bas = f[centre];
-  let haut = 3;
-  for (let k = 0; k < 16; k++) {
-    const m = (bas + haut) / 2;
-    if (aire(m) >= PART_CONTINENT * N) haut = m;
-    else bas = m;
+    masque[c] = 1;
+    n++;
+    const x = c % T;
+    const pousser = (j: number): void => {
+      if (masque[j]) return;
+      masque[j] = 3;
+      tas.ajouter(f[j], j);
+    };
+    if (x > 0) pousser(c - 1);
+    if (x < T - 1) pousser(c + 1);
+    if (c >= T) pousser(c - T);
+    if (c < N - T) pousser(c + T);
   }
-  if (aire(haut) > PART_CONTINENT_MAX * N) throw new MondeRefuse('continent trop grand');
+  if (n > (part + EXCES_MAX) * N) throw new MondeRefuse('continent trop grand');
+  for (let i = 0; i < N; i++) if (masque[i] === 3) masque[i] = 0;
   // Les morceaux détachés au même niveau forment des îles naturelles près des côtes.
-  for (let i = 0; i < N; i++) if (!masque[i] && f[i] < haut) masque[i] = 2;
+  for (let i = 0; i < N; i++) if (!masque[i] && f[i] <= haut) masque[i] = 2;
   return masque;
 }
 
@@ -171,7 +245,7 @@ function poserIles(alea: Rng, graine: number, terre: Uint8Array): { x: number; y
   const pris = new Uint8Array(N); // cases à moins de 5 cases d'une île déjà posée
   const iles: { x: number; y: number; r: number }[] = [];
   const tailles: number[] = [];
-  for (let k = 0; k < 3; k++) tailles.push(entre(alea, 46, 58));
+  for (let k = 0; k < 3; k++) tailles.push(entre(alea, 44, 56));
   for (let k = 0; k < 9; k++) tailles.push(entre(alea, 16, 29));
   for (let k = 0; k < 16; k++) tailles.push(entre(alea, 4, 8));
 
@@ -232,13 +306,14 @@ export interface Relief {
 }
 
 /** Trace les chaînes de montagnes puis en déduit l'altitude. */
-export function construireRelief(alea: Rng, graine: number, t: Terres): Relief {
+export function construireRelief(alea: Rng, graine: number, t: Terres, avance: Avance): Relief {
   const { terre, dMer } = t;
   const crete = new Float32Array(N);
   const reperes: [number, number][] = []; // points des lignes de crête déjà tracées
-  const dec = (x: number, y: number): number => Math.round(y) * T + Math.round(x);
+  /** Une chaîne peut sortir par un bord terrestre : elle se poursuit un peu hors du cadre, qui la coupe net. */
   const enTerre = (x: number, y: number, marge: number): boolean =>
-    x > 5 && y > 5 && x < T - 6 && y < T - 6 && dMer[dec(x, y)] > marge;
+    x > -24 && y > -24 && x < T + 23 && y < T + 23 &&
+    dMer[borner(Math.round(y), 0, T - 1) * T + borner(Math.round(x), 0, T - 1)] > marge;
 
   const tracer = (
     x: number, y: number, dx: number, dy: number,
@@ -308,8 +383,8 @@ export function construireRelief(alea: Rng, graine: number, t: Terres): Relief {
   const nbChaines = entier(alea, 5, 6);
   for (let k = 0; k < nbChaines; k++) {
     for (let essai = 0; essai < 400; essai++) {
-      const x = entier(alea, 40, T - 41);
-      const y = entier(alea, 40, T - 41);
+      const x = entier(alea, 6, T - 7);
+      const y = entier(alea, 6, T - 7);
       if (terre[y * T + x] !== 1 || dMer[y * T + x] < 30) continue;
       const mini = essai < 200 ? 105 : 80;
       const pc = (x - T / 2) * (x - T / 2) + (y - T / 2) * (y - T / 2);
@@ -350,6 +425,7 @@ export function construireRelief(alea: Rng, graine: number, t: Terres): Relief {
   const alt = new Float32Array(N);
   const mont = new Float32Array(N);
   for (let y = 0; y < T; y++) {
+    if (y % 175 === 0) avance(0.1 + (0.9 * y) / T);
     for (let x = 0; x < T; x++) {
       const i = y * T + x;
       if (!terre[i]) continue;
@@ -361,6 +437,9 @@ export function construireRelief(alea: Rng, graine: number, t: Terres): Relief {
       mont[i] = m;
       const dm = dMer[i];
       alt[i] = 0.02 + 0.3 * (dm / (dm + 70)) + 0.95 * m + 0.11 * be.fbm(x / 60, y / 60, 5) + 0.012 * br.val(x / 6.3, y / 6.3);
+      // Léger seuil le long d'un bord terrestre : les cours d'eau ne longent pas le cadre.
+      const b = bord(x, y);
+      if (b < 34) alt[i] += 0.1 * (1 - b / 34) * (1 + be.val(x / 21, y / 21));
       if (alt[i] < 0.004) alt[i] = 0.004;
     }
   }

@@ -1,6 +1,11 @@
 /** Web Worker : génère le monde hors du fil principal et transfère les tableaux sans copie. */
 import type { GenProgress, WorldConfig, WorldData } from '../../contracts';
-import { generateWorld } from './monde';
+import { generateWorld } from './versions';
+
+export interface DemandeWorker {
+  config: WorldConfig;
+  genVersion: number;
+}
 
 export type MessageWorker =
   | { type: 'progres'; progres: GenProgress }
@@ -8,13 +13,17 @@ export type MessageWorker =
   | { type: 'erreur'; message: string };
 
 const portee = self as unknown as {
-  onmessage: ((ev: MessageEvent<WorldConfig>) => void) | null;
+  onmessage: ((ev: MessageEvent<DemandeWorker>) => void) | null;
   postMessage(m: MessageWorker, transfer?: Transferable[]): void;
 };
 
 portee.onmessage = (ev) => {
   try {
-    const monde = generateWorld(ev.data, (progres) => portee.postMessage({ type: 'progres', progres }));
+    const monde = generateWorld(
+      ev.data.config,
+      (progres) => portee.postMessage({ type: 'progres', progres }),
+      ev.data.genVersion,
+    );
     portee.postMessage({ type: 'fini', monde }, [
       monde.terrain.buffer,
       monde.deposit.buffer,

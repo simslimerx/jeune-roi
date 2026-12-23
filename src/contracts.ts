@@ -31,7 +31,7 @@ export const TILE_COUNT = MAP_SIZE * MAP_SIZE;
 export type TileIndex = number;
 
 export const enum Terrain {
-  Mer = 0, // océan : jamais achetable, navigable ; entoure le continent et les îles
+  Mer = 0, // océan : jamais achetable, navigable. Il peut y avoir plusieurs mers séparées (waterBody différents) quand la terre traverse la carte
   Cote = 1, // plage : terre adjacente à la mer (sel, ports de pêche)
   Lac = 2, // eau douce, achetable
   Riviere = 3, // petite rivière, achetable, une route dessus = pont ; non navigable

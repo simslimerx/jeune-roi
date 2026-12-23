@@ -7,8 +7,8 @@
  * sont exacts partout. JAMAIS Math.sin, cos, pow, exp, log, hypot, atan2 :
  * leur dernier bit dépend du moteur JavaScript.
  */
-import { MAP_SIZE, TILE_COUNT } from '../../contracts';
-import type { Rng } from '../../contracts';
+import { MAP_SIZE, TILE_COUNT } from '../../../contracts';
+import type { Rng } from '../../../contracts';
 
 export const T = MAP_SIZE;
 export const N = TILE_COUNT;

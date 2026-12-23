@@ -1,12 +1,12 @@
 /** Les Ères : place de nouveaux rivaux sur les terres libres après le couronnement (CONCEPTION §7 bis). */
 import { MAX_ADDED_SITES, SiteKind, Terrain, TileFlag } from '../../contracts';
-import type { Rng, Site, WorldData } from '../../contracts';
-import { estHabitable, estSolide, partTerre, rangDe } from './lieux';
-import { N, T, borner, creerAlea, distanceA, entier, entre, melanger } from './outils';
-import { massesAtteignables } from './verification';
+import type { EraDef, Rng, Site, WorldData } from '../../contracts';
+import { estHabitable, estSolide, partTerre, rangDe } from './v1/lieux';
+import { N, T, borner, creerAlea, distanceA, entier, entre, melanger } from './v1/outils';
+import { massesAtteignables } from './v1/verification';
 
 /** D'où viennent les rivaux : ils choisissent des terres différentes. */
-export type OrigineEre = 'rebelles' | 'mer' | 'lointains';
+type OrigineEre = EraDef['origin'];
 const ORIGINES: OrigineEre[] = ['rebelles', 'mer', 'lointains'];
 /** Sans indication, l'origine alterne : 1 rebelles, 2 mer, 3 royaumes lointains, 4 rebelles... */
 export const origineParDefaut = (era: number): OrigineEre => ORIGINES[(((era - 1) % 3) + 3) % 3];
@@ -22,9 +22,9 @@ const CAPITALES_ACTIVES_MAX = 20;
  * sont lues dans `world.guardOf` : le moteur doit y remettre -1 à la soumission.
  */
 export function spawnEra(
-  world: WorldData, tileFlags: Uint8Array, era: number, capitals: number, origine: OrigineEre = origineParDefaut(era),
+  world: WorldData, tileFlags: Uint8Array, era: number, capitals: number, origin: OrigineEre = origineParDefaut(era),
 ): Site[] {
-  const { terrain, landmass, waterBody, guardOf, siteAt, sites, startX, startY } = world;
+  const { terrain, landmass, guardOf, siteAt, sites, startX, startY } = world;
   const active = (s: Site): boolean => s.guardRadius > 0 && guardOf[s.y * T + s.x] === s.id;
   const actives = sites.filter((s) => s.kind === SiteKind.Capitale && active(s)).length;
   const voulu = Math.min(borner(Math.floor(capitals), 0, 5), CAPITALES_ACTIVES_MAX - actives);
@@ -70,7 +70,7 @@ export function spawnEra(
       for (let dx = -12; dx <= 12; dx += 3) {
         const xx = x + dx;
         const yy = y + dy;
-        if (xx >= 0 && yy >= 0 && xx < T && yy < T && terrain[yy * T + xx] === Terrain.Mer && waterBody[yy * T + xx] === 1) return true;
+        if (xx >= 0 && yy >= 0 && xx < T && yy < T && terrain[yy * T + xx] === Terrain.Mer) return true;
       }
     }
     return false;
@@ -94,7 +94,7 @@ export function spawnEra(
         const j = lieux[Math.floor(alea() * lieux.length)];
         const x = j % T;
         const y = (j - x) / T;
-        const v = origine === 'mer' ? (maritime(x, y) ? 1000 : 0) + alea() : origine === 'lointains' ? dRoyaume[j] : -dRoyaume[j];
+        const v = origin === 'mer' ? (maritime(x, y) ? 1000 : 0) + alea() : origin === 'lointains' ? dRoyaume[j] : -dRoyaume[j];
         if (v > note) {
           note = v;
           c = j;
@@ -102,7 +102,7 @@ export function spawnEra(
       }
       const x = c % T;
       const y = (c - x) / T;
-      if (origine === 'mer' && essai < 900 && note < 1000) continue;
+      if (origin === 'mer' && essai < 900 && note < 1000) continue;
       if (!convient(x, y, r) || partTerre(landmass, x, y, r) < (essai < 700 ? 0.75 : 0.5)) continue;
       if (nouveaux.some((s) => s.kind === SiteKind.Capitale && (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y) < ecart * ecart)) continue;
       const roy = realm++;

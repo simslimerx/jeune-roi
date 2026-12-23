@@ -1,11 +1,12 @@
 /** Classement des terres en grands ensembles, nettoyage, plages, choix du départ. */
-import { Terrain } from '../../contracts';
-import type { Rng } from '../../contracts';
+import { Terrain } from '../../../contracts';
+import type { Rng } from '../../../contracts';
+import type { Avance } from './monde';
 import { Bruit, MondeRefuse, N, T, distanceA, entre, melanger, seuilHaut } from './outils';
 import type { Eaux } from './eaux';
 import type { Relief, Terres } from './relief';
 
-export function construireBiomes(graine: number, t: Terres, r: Relief, e: Eaux): Uint8Array {
+export function construireBiomes(graine: number, t: Terres, r: Relief, e: Eaux, avance: Avance): Uint8Array {
   const { terre, dMer } = t;
   const { mont } = r;
   const { eau } = e;
@@ -25,6 +26,7 @@ export function construireBiomes(graine: number, t: Terres, r: Relief, e: Eaux):
   const relief = new Float32Array(N);
   const marais = new Float32Array(N);
   for (let y = 0; y < T; y++) {
+    if (y % 175 === 0) avance(0.15 + (0.6 * y) / T);
     for (let x = 0; x < T; x++) {
       const i = y * T + x;
       if (!terre[i]) continue;
@@ -55,6 +57,7 @@ export function construireBiomes(graine: number, t: Terres, r: Relief, e: Eaux):
     else if (foret[i] >= sFor) terrain[i] = Terrain.Foret;
     else terrain[i] = humide[i] >= sHum ? Terrain.Prairie : Terrain.Plaine;
   }
+  avance(0.9);
   lisser(terrain);
   lisser(terrain);
   absorberPetites(terrain, 26);
@@ -67,11 +70,22 @@ const estEau = (t: number): boolean => t === Terrain.Mer || t === Terrain.Lac ||
 function lisser(terrain: Uint8Array): void {
   const avant = terrain.slice();
   const nb = new Int32Array(16);
-  for (let y = 2; y < T - 2; y++) {
-    for (let x = 2; x < T - 2; x++) {
+  for (let y = 0; y < T; y++) {
+    for (let x = 0; x < T; x++) {
       const i = y * T + x;
       const t0 = avant[i];
       if (estEau(t0)) continue;
+      if (x < 2 || y < 2 || x > T - 3 || y > T - 3) {
+        // Bord terrestre : même filtre, sur les seules cases qui existent.
+        nb.fill(0);
+        for (let yy = Math.max(0, y - 2); yy <= Math.min(T - 1, y + 2); yy++)
+          for (let xx = Math.max(0, x - 2); xx <= Math.min(T - 1, x + 2); xx++) nb[avant[yy * T + xx]]++;
+        let m = t0;
+        nb[t0]++;
+        for (let k = Terrain.Plaine; k <= Terrain.Marais; k++) if (nb[k] > nb[m]) m = k;
+        terrain[i] = m;
+        continue;
+      }
       // Intérieur d'un ensemble : rien à faire (cas de loin le plus fréquent).
       if (avant[i - 2] === t0 && avant[i + 2] === t0 && avant[i - 2 * T] === t0 && avant[i + 2 * T] === t0) continue;
       nb.fill(0);
@@ -95,36 +109,46 @@ function lisser(terrain: Uint8Array): void {
 function absorberPetites(terrain: Uint8Array, mini: number): void {
   const vu = new Uint8Array(N);
   const nb = new Int32Array(16);
+  const file = new Int32Array(N);
   for (let s = 0; s < N; s++) {
     if (vu[s] || estEau(terrain[s])) continue;
     const t0 = terrain[s];
-    const file = [s];
+    let long = 1;
+    file[0] = s;
     vu[s] = 1;
     nb.fill(0);
-    for (let k = 0; k < file.length; k++) {
+    for (let k = 0; k < long; k++) {
       const c = file[k];
-      for (const j of [c - 1, c + 1, c - T, c + T]) {
+      const x = c % T;
+      for (let d = 0; d < 4; d++) {
+        const j = d === 0 ? (x > 0 ? c - 1 : -1) : d === 1 ? (x < T - 1 ? c + 1 : -1) : d === 2 ? c - T : c + T;
+        if (j < 0 || j >= N) continue;
         if (terrain[j] === t0) {
           if (!vu[j]) {
             vu[j] = 1;
-            file.push(j);
+            file[long++] = j;
           }
         } else if (!estEau(terrain[j])) nb[terrain[j]]++;
       }
     }
-    if (file.length >= mini) continue;
+    if (long >= mini) continue;
     let m = -1;
     for (let k = Terrain.Plaine; k <= Terrain.Marais; k++) if (nb[k] > 0 && (m < 0 || nb[k] > nb[m])) m = k;
-    if (m >= 0) for (const c of file) terrain[c] = m;
+    if (m >= 0) for (let k = 0; k < long; k++) terrain[file[k]] = m;
   }
 }
 
 /** Plages : toute terre sèche qui touche la mer (8 voisins). */
 export function poserPlages(terrain: Uint8Array): void {
-  for (let y = 1; y < T - 1; y++) {
-    for (let x = 1; x < T - 1; x++) {
+  for (let y = 0; y < T; y++) {
+    for (let x = 0; x < T; x++) {
       const i = y * T + x;
       if (estEau(terrain[i])) continue;
+      if (x === 0 || y === 0 || x === T - 1 || y === T - 1) {
+        for (let yy = Math.max(0, y - 1); yy <= Math.min(T - 1, y + 1); yy++)
+          for (let xx = Math.max(0, x - 1); xx <= Math.min(T - 1, x + 1); xx++) if (terrain[yy * T + xx] === Terrain.Mer) terrain[i] = Terrain.Cote;
+        continue;
+      }
       if (
         !terrain[i - 1] || !terrain[i + 1] || !terrain[i - T] || !terrain[i + T] ||
         !terrain[i - T - 1] || !terrain[i - T + 1] || !terrain[i + T - 1] || !terrain[i + T + 1]

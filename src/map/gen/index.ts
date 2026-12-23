@@ -3,22 +3,23 @@
  */
 import type { GenProgress, MapGenApi, WorldConfig, WorldData } from '../../contracts';
 import { spawnEra } from './ere';
-import { generateWorld } from './monde';
-import type { MessageWorker } from './worker';
+import { GEN_VERSION, generateWorld } from './versions';
+import type { DemandeWorker, MessageWorker } from './worker';
 
-export { generateWorld, spawnEra };
+export { GEN_VERSION, generateWorld, spawnEra };
 
 /** Génère dans un Web Worker ; retombe sur un calcul direct si Worker est absent ou ne démarre pas. */
 export function generateWorldAsync(
   config: WorldConfig,
   onProgress?: (p: GenProgress) => void,
+  genVersion: number = GEN_VERSION,
 ): Promise<WorldData> {
   const direct = (): Promise<WorldData> =>
     new Promise((ok, ko) => {
       // Laisse l'interface se dessiner avant un calcul bloquant.
       setTimeout(() => {
         try {
-          ok(generateWorld(config, onProgress));
+          ok(generateWorld(config, onProgress, genVersion));
         } catch (e) {
           ko(e);
         }
@@ -50,8 +51,8 @@ export function generateWorldAsync(
       worker.terminate();
       direct().then(ok, ko);
     };
-    worker.postMessage(config);
+    worker.postMessage({ config, genVersion } satisfies DemandeWorker);
   });
 }
 
-export const MAP_GEN: MapGenApi = { generateWorld, generateWorldAsync, spawnEra };
+export const MAP_GEN: MapGenApi = { generateWorld, generateWorldAsync, spawnEra, GEN_VERSION };

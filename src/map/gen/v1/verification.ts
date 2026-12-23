@@ -1,6 +1,6 @@
 /** Vérification de jouabilité (CONCEPTION §2) : liste des défauts, vide si le monde est bon. */
-import { Deposit, SiteKind, Terrain } from '../../contracts';
-import type { Site, WorldData } from '../../contracts';
+import { Deposit, SiteKind, Terrain } from '../../../contracts';
+import type { Site, WorldData } from '../../../contracts';
 import { DISTANCE_SURE } from './lieux';
 import { N, T } from './outils';
 
@@ -74,7 +74,7 @@ export function verifier(w: WorldData): string[] {
   if (landmass[depart] !== 1 || terrain[depart] !== Terrain.Plaine) d.push('départ mal placé');
   if (continent < 0.55 * N) d.push('continent trop petit');
   const terre = N - nbTerrain[Terrain.Mer];
-  if (terre < 0.6 * N || terre > 0.75 * N) d.push('part de terre hors limites');
+  if (terre < 0.62 * N || terre > 0.8 * N) d.push('part de terre hors limites');
   for (let t = 0; t <= Terrain.Fleuve; t++) if (nbTerrain[t] < 100) d.push(`terrain ${t} absent`);
   for (const [dep, min] of MINIMUM) if (nbDepot[dep] < min) d.push(`gisement ${dep} insuffisant`);
 
@@ -89,6 +89,16 @@ export function verifier(w: WorldData): string[] {
     for (let dx = -59; dx <= 59; dx++)
       if (dx * dx + dy * dy < 3600 && terrain[(w.startY + dy) * T + w.startX + dx] === Terrain.Montagne) mont = true;
   if (!mont) d.push('montagne trop loin du départ');
+
+  // Les cinq gisements de base à moins de 80 cases, trois villages à moins de 40.
+  const vus = new Set<number>();
+  for (let dy = -79; dy <= 79; dy++)
+    for (let dx = -79; dx <= 79; dx++) if (dx * dx + dy * dy < 6400) vus.add(deposit[(w.startY + dy) * T + w.startX + dx]);
+  for (const g of [Deposit.Fer, Deposit.Charbon, Deposit.Argile, Deposit.Sel, Deposit.Pierre]) if (!vus.has(g)) d.push(`gisement ${g} loin du départ`);
+  const voisins = sites.filter(
+    (s) => s.kind === SiteKind.Village && (s.x - w.startX) * (s.x - w.startX) + (s.y - w.startY) * (s.y - w.startY) < 1600,
+  );
+  if (voisins.length < 3) d.push('villages trop loin du départ');
 
   // Lieux.
   const nb = (k: SiteKind): number => sites.filter((s) => s.kind === k).length;

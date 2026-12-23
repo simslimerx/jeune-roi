@@ -1,6 +1,6 @@
 /** Gisements en grappes, sur les terrains qui leur conviennent. */
-import { Deposit, Terrain } from '../../contracts';
-import type { Rng } from '../../contracts';
+import { Deposit, Terrain } from '../../../contracts';
+import type { Rng } from '../../../contracts';
 import { N, T, entier } from './outils';
 
 interface Regle {
@@ -54,7 +54,10 @@ export function poserGisements(
       if (!libre(c, terrains)) continue;
       depot[c] = dep;
       n++;
-      for (const j of [c - 1, c + 1, c - T, c + T, c - T - 1, c - T + 1, c + T - 1, c + T + 1]) if (libre(j, terrains)) front.push(j);
+      const x = c % T;
+      for (const j of [c - 1, c + 1, c - T, c + T, c - T - 1, c - T + 1, c + T - 1, c + T + 1]) {
+        if (Math.abs((j % T) - x) <= 1 && j >= 0 && j < N && libre(j, terrains)) front.push(j);
+      }
     }
     return n;
   };

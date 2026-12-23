@@ -1,6 +1,7 @@
 /** Lacs, rivières et fleuves : l'eau naît en montagne et descend toujours jusqu'à la mer. */
-import { Terrain } from '../../contracts';
-import type { Rng } from '../../contracts';
+import { Terrain } from '../../../contracts';
+import type { Rng } from '../../../contracts';
+import type { Avance } from './monde';
 import { Bruit, N, T, Tas, direction, entier, entre, melanger } from './outils';
 import type { Relief, Terres } from './relief';
 
@@ -12,7 +13,7 @@ export interface Eaux {
   nbFleuves: number;
 }
 
-export function construireEaux(alea: Rng, graine: number, t: Terres, r: Relief): Eaux {
+export function construireEaux(alea: Rng, graine: number, t: Terres, r: Relief, avance: Avance): Eaux {
   const { terre, dMer } = t;
   const { alt, mont } = r;
   const eau = new Uint8Array(N);
@@ -51,11 +52,26 @@ export function construireEaux(alea: Rng, graine: number, t: Terres, r: Relief):
       }
     }
   }
+  // Une vallée peut sortir par un bord terrestre : un exutoire au plus par côté, au point le plus bas.
+  for (let c = 0; c < 4; c++) {
+    const garde = alea() < 0.45;
+    let bas = -1;
+    for (let k = 60; k < T - 60; k++) {
+      const i = c === 0 ? k * T : c === 1 ? k * T + T - 1 : c === 2 ? k : (T - 1) * T + k;
+      if (terre[i] && dMer[i] > 70 && (bas < 0 || alt[i] < alt[bas])) bas = i;
+    }
+    if (!garde || bas < 0 || vu[bas]) continue;
+    vu[bas] = 1;
+    comble[bas] = alt[bas];
+    tas.ajouter(alt[bas], bas); // vers[bas] reste -1 : hors de la carte
+  }
   while (tas.taille > 0) {
     const c = tas.retirer();
     ordre[nOrdre++] = c;
+    const cadre = auCadre(c);
     for (let k = 0; k < 8; k++) {
-      const j = c + VX[k] + VY[k] * T; // le bord de la carte est en mer : pas de débordement
+      if (cadre && dehors(c, VX[k], VY[k])) continue;
+      const j = c + VX[k] + VY[k] * T;
       if (vu[j]) continue;
       vu[j] = 1;
       comble[j] = Math.max(alt[j], comble[c] + pente(j));
@@ -63,12 +79,15 @@ export function construireEaux(alea: Rng, graine: number, t: Terres, r: Relief):
       tas.ajouter(comble[j], j);
     }
   }
+  avance(0.6);
   // Écoulement : plus forte pente sur la surface comblée.
   for (let n = 0; n < nOrdre; n++) {
     const c = ordre[n];
     if (!terre[vers[c]]) continue;
     let mieux = 0;
+    const cadre = auCadre(c);
     for (let k = 0; k < 8; k++) {
+      if (cadre && dehors(c, VX[k], VY[k])) continue;
       const j = c + VX[k] + VY[k] * T;
       const p = (comble[c] - comble[j]) * (k < 4 ? 1 : 0.7071);
       if (terre[j] && p > mieux) {
@@ -85,6 +104,7 @@ export function construireEaux(alea: Rng, graine: number, t: Terres, r: Relief):
     if (terre[vers[c]]) debit[vers[c]] += debit[c];
   }
 
+  avance(0.85);
   // ── Tracé des rivières depuis des sources ──
   const lit = new Uint8Array(N); // cases du réseau (axe)
   const aval = new Int32Array(N).fill(-1); // case suivante sur le réseau, -2 = mer
@@ -105,6 +125,7 @@ export function construireEaux(alea: Rng, graine: number, t: Terres, r: Relief):
         const y = (c - x) / T;
         for (let dy = -2; dy <= 2; dy++) {
           for (let dx = -2; dx <= 2; dx++) {
+            if (dehors(c, dx, dy)) continue;
             const j = (y + dy) * T + x + dx;
             if (lit[j] && !mien.has(j) && comble[j] < bas) {
               bas = comble[j];
@@ -168,6 +189,7 @@ export function construireEaux(alea: Rng, graine: number, t: Terres, r: Relief):
       const y = (c - x) / T;
       for (let dy = -2; dy <= 2; dy++) {
         for (let dx = -2; dx <= 2; dx++) {
+          if (dehors(c, dx, dy)) continue;
           const j = (y + dy) * T + x + dx;
           if (lit[j] && aval[j] === c && (mieux < 0 || debit[j] > debit[mieux])) mieux = j;
         }
@@ -186,6 +208,7 @@ export function construireEaux(alea: Rng, graine: number, t: Terres, r: Relief):
     if (!lit[i]) continue;
     if (!eau[i]) eau[i] = Terrain.Riviere;
     const j = aval[i] === -2 ? vers[i] : aval[i];
+    if (j < 0) continue; // sort de la carte
     const xi = i % T;
     const xj = j % T;
     const yi = (i - xi) / T;
@@ -203,6 +226,7 @@ export function construireEaux(alea: Rng, graine: number, t: Terres, r: Relief):
     for (let n = 0; n < long; n++) {
       const c = ch[n];
       const peindre = (dx: number, dy: number): void => {
+        if (dehors(c, dx, dy)) return;
         const j = c + dx + dy * T;
         if (terre[j] && eau[j] !== Terrain.Lac) eau[j] = Terrain.Fleuve;
       };
@@ -223,6 +247,14 @@ export function construireEaux(alea: Rng, graine: number, t: Terres, r: Relief):
     }
   }
   return { eau, comble, nbFleuves: voulus };
+}
+
+const auCadre = (c: number): boolean => c < T || c >= N - T || c % T === 0 || c % T === T - 1;
+/** Le voisin (dx, dy) de la case c tombe-t-il hors de la carte ? */
+function dehors(c: number, dx: number, dy: number): boolean {
+  const x = (c % T) + dx;
+  const y = Math.floor(c / T) + dy;
+  return x < 0 || y < 0 || x >= T || y >= T;
 }
 
 const VX = [1, -1, 0, 0, 1, -1, 1, -1];
@@ -250,7 +282,7 @@ function creuserLacs(alea: Rng, graine: number, t: Terres, r: Relief, eau: Uint8
     const R = Math.ceil(ray * 2);
     for (let yy = y - R; yy <= y + R; yy++) {
       for (let xx = x - R; xx <= x + R; xx++) {
-        if (xx < 1 || yy < 1 || xx > T - 2 || yy > T - 2) continue;
+        if (xx < 0 || yy < 0 || xx >= T || yy >= T) continue;
         const j = yy * T + xx;
         const u = ((xx - x) * ux + (yy - y) * uy) / etire;
         const v = (-(xx - x) * uy + (yy - y) * ux) * etire;

@@ -1,6 +1,6 @@
 /** Placement des lieux : capitales, forts, camps, cratères, villages, légendes, trésors. */
-import { Deposit, SiteKind, Terrain } from '../../contracts';
-import type { Rng, Site, WorldConfig } from '../../contracts';
+import { Deposit, SiteKind, Terrain } from '../../../contracts';
+import type { Rng, Site, WorldConfig } from '../../../contracts';
 import { MondeRefuse, N, T, borner, entier, entre } from './outils';
 
 export interface Lieux {
@@ -33,7 +33,7 @@ export function marquerGarde(guardOf: Int16Array, terrain: Uint8Array, s: Pick<S
   }
 }
 
-/** Part du disque qui appartient à la même masse de terre que son centre. */
+/** Part du disque (dans la carte) qui appartient à la même masse de terre que son centre. */
 export function partTerre(landmass: Uint16Array, x: number, y: number, r: number): number {
   const lm = landmass[y * T + x];
   let n = 0;
@@ -43,8 +43,9 @@ export function partTerre(landmass: Uint16Array, x: number, y: number, r: number
       if (dx * dx + dy * dy > r * r) continue;
       const xx = x + dx;
       const yy = y + dy;
+      if (xx < 0 || yy < 0 || xx >= T || yy >= T) continue;
       t++;
-      if (xx >= 0 && yy >= 0 && xx < T && yy < T && landmass[yy * T + xx] === lm) n++;
+      if (landmass[yy * T + xx] === lm) n++;
     }
   }
   return n / t;
@@ -139,6 +140,7 @@ export function placerLieux(
       const y = (c - x) / T;
       const d = dist(x, y);
       if (d < Math.min(minDepart, Math.max(ecart, 60)) || (nbCap === 1 && (d < 170 || d > 260))) continue;
+      if (x < rCap || y < rCap || x > T - 1 - rCap || y > T - 1 - rCap) continue;
       if (jeu(x, y, rCap, caps) < Math.max(4, ecart - 2 * rCap)) continue;
       if (partTerre(landmass, x, y, rCap) < 0.8) continue;
       caps.push({ x, y, guardRadius: rCap });
