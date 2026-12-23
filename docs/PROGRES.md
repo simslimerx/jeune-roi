@@ -83,3 +83,7 @@ Branche de travail : `claude/wonderful-wozniak-kkotpj`, fusionnée dans `main` �
 - **5 niveaux de bâtiment** (demande du commanditaire) : 3 de base + 2 par la recherche, 5 stades d'image. Château, camp et remparts restent à 3 (leurs règles ont 3 niveaux).
 - **v0.1.1** (commit 76340b4) : catalogue complet (831 images, aucun « À venir », 5 niveaux par bâtiment), planche complète. 141 tests. Vérifié en ligne.
 - **v0.1.2** (commit 70cf02b) : carte en rendu peint (sols fondus, motifs semés, rivières en rubans, décors), chargement des images par lots. 179 tests. Vérifié en ligne en profil téléphone. Coût JS ~0,5 ms par image ; cadence réelle sur téléphone toujours à mesurer.
+
+## Simulation phase 3 (livrée, commitée)
+- Armée, garnisons, formation, entretien, missions, espionnage, rapports, héros, raids, soumission, Ères, Souverain du monde. 225 tests. Robot : couronnement atteint sur 3 mondes (1, 8 et 20 capitales), avec batailles (résolveur simple) et sans aucune bataille.
+- À faire : brancher `src/battle` (deps.battle), reporter dans `BalanceConfig` les constantes restées dans le code (expérience du héros, délais et chances de raid, or et Autorité des lieux soumis, délai entre Ères), et rééquilibrer « se battre » contre « payer » (soldat trop bon marché en fin de partie).
