@@ -53,3 +53,6 @@ Branche de travail : `claude/wonderful-wozniak-kkotpj`, fusionnée dans `main` �
 - **Style de carte « carte illustrée »** (référence montrée par le commanditaire, dont on reprend les principes et rien d'autre) : pas de grille visible, régions de terrain aux bords organiques fondus, sol texturé et motifs semés (arbres, collines, pics) plus grands que la case, chemins sinueux, étiquettes de lieux avec pastille de niveau, barre de ressources compacte en haut et onglets en bas sur téléphone. Clés d'images `g.*` (sol) et `m.*` (motifs) ajoutées.
 - **Bords de carte** : 1 à 3 côtés terrestres selon la graine (continuité pour un futur agrandissement de la carte). L'agrandissement lui-même n'est pas planifié dans les étapes actuelles ; `WorldData.size` et `genVersion` existent pour le permettre.
 - **Niveaux de bâtiment** : 3 stades de structure par bâtiment (`b.<id>`, `@2`, `@3`).
+- **Ordre de livraison** (choix du commanditaire) : d'abord le beau (toutes les images et le catalogue publiés et validés), ensuite le jouable dans l'ordre prévu. La carte et la simulation avancent en parallèle sans attendre.
+- **Durée visée** d'une partie complète : 15 à 25 heures à vitesse normale, réglages par défaut.
+- **Héros** : le joueur choisit seulement le nom de son roi et de son royaume à l'écran de nouvelle partie (nom proposé par défaut).
