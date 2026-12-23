@@ -82,6 +82,11 @@
 .bat-unites { display: flex; flex-wrap: wrap; gap: 2px 8px; }
 .bat-unites span { display: inline-flex; align-items: center; gap: 2px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .bat-unites img { width: 30px; height: 32px; }
+.bat-unites .ombre { font-size: 20px; color: #6a5138; }
+.bat-unites .ombre img { filter: brightness(0) opacity(0.62); }
+.bat-camp .effectif { font-weight: 700; }
+.bat-camp .conseil { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; font-size: 14px; }
+.bat-camp .conseil img { width: 24px; height: 24px; flex: none; }
 .bat-jauge { height: 14px; border-radius: 7px; background: #d9b9a0; overflow: hidden; margin: 5px 0; }
 .bat-jauge i { display: block; height: 100%; }
 .bat-chances { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }

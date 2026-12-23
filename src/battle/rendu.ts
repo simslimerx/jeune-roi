@@ -105,6 +105,8 @@ export class Vue {
   private largeur = 1; private hauteur = 1; private dpr = 1;
   private marges: Marges = { haut: 0, bas: 0, gauche: 0, droite: 0 };
   paysage = false;
+  /** Défense inconnue : tant que la bataille n'a pas commencé, l'ennemi n'est pas dessiné. */
+  discret = false;
   /** Pixels par unité, et centre de la caméra (repère écran : u vers la droite, v vers le bas). */
   private k = 10; private kMin = 10; private cu = 0; private cv = 0;
   private secousse = 0;
@@ -153,11 +155,12 @@ export class Vue {
     t.posee = f.surMur;
     const gros = f.unite === 'siege' ? 2.2 : f.unite === 'cavalier' ? 1.35 : 1;
     const e = this.taille * 64;
-    const col = f.surMur ? n : Math.max(1, Math.ceil(Math.sqrt(n * 2)));
+    // En largeur, des blocs carrés laissent de l'air entre les formations empilées ; en hauteur, des lignes larges.
+    const col = f.surMur ? n : Math.max(1, Math.ceil(Math.sqrt(n * (this.paysage ? 0.8 : 2))));
     const rangs = Math.ceil(n / col);
     // Sur le mur : une seule ligne le long du chemin de ronde.
-    const pas = f.surMur ? Math.min(1.2, 14 / n) : Math.min(e * 0.46, Math.max(e * 0.3, (f.rayon * 2.9) / col)) * gros;
-    const pasY = Math.min(e * 0.36, pas) * (gros > 1 ? 1 : 1.05);
+    const pas = f.surMur ? Math.min(1.2, 14 / n) : (this.paysage ? e * 0.3 : Math.min(e * 0.46, Math.max(e * 0.3, (f.rayon * 2.9) / col))) * gros;
+    const pasY = this.paysage ? e * 0.34 * gros : Math.min(e * 0.36, pas) * (gros > 1 ? 1 : 1.05);
     for (let i = 0; i < n; i++) {
       const r = Math.floor(i / col), c = i % col, large = r === rangs - 1 ? n - r * col : col;
       t.dx[i] = (c - (large - 1) / 2 + (r % 2 ? 0.25 : -0.25) * (f.surMur ? 0 : 1)) * pas + (this.rng() - 0.5) * pas * 0.3;
@@ -178,7 +181,7 @@ export class Vue {
     this.marges = marges;
     this.canvas.width = Math.round(w * this.dpr);
     this.canvas.height = Math.round(h * this.dpr);
-    if (paysage !== this.paysage || !this.sol) { this.paysage = paysage; this.peindreSol(); }
+    if (paysage !== this.paysage || !this.sol) { this.paysage = paysage; this.peindreSol(); for (const t of this.troupes) this.aligner(t); }
     const lw = w - marges.gauche - marges.droite, lh = h - marges.haut - marges.bas;
     const [U, V] = this.etendue();
     const neuf = Math.min(lw / (U + 1), lh / (V + (paysage ? 2.5 : 1)));
@@ -204,6 +207,8 @@ export class Vue {
     this.cv = v - (py - this.oy) / this.k;
     this.borner();
   }
+  /** Centre et échelle, pour les tests des gestes. */
+  get camera(): { k: number; u: number; v: number } { return { k: this.k, u: this.cu, v: this.cv }; }
   glisser(dx: number, dy: number): void { this.cu -= dx / this.k; this.cv -= dy / this.k; this.borner(); }
 
   private uv(x: number, y: number): [number, number] { return this.paysage ? [PROFONDEUR - y, x] : [x, y]; }
@@ -226,12 +231,21 @@ export class Vue {
       if (d < min) { min = d; choix = q.id; }
     }
     if (choix >= 0) return choix;
+    // Puis la figurine la plus proche : deux formations voisines ne se volent pas le toucher par leur seul centre.
+    const corps = this.taille * 26 * this.k, proche = Math.max(16, this.taille * 34 * this.k);
+    for (const t of this.troupes) {
+      if (!t.f.active || (this.discret && t.f.camp === 1)) continue;
+      for (let i = 0; i < t.n; i++) {
+        if (!t.vivante[i]) continue;
+        const p = this.versEcran(t.x[i]!, t.y[i]!), d = Math.hypot(px - p.x, py - p.y + corps);
+        if (d < proche && d < min) { min = d; choix = t.f.id; }
+      }
+    }
+    if (choix >= 0) return choix;
     for (const { f } of this.troupes) {
       if (!f.active) continue;
-      const p = this.versEcran(f.x, f.y);
-      const r = Math.max(22, f.rayon * 1.35 * this.k);
-      const d = Math.hypot(px - p.x, (py - p.y + this.taille * 24 * this.k) * 1.15);
-      if (d < r && d < min) { min = d; choix = f.id; }
+      const p = this.versEcran(f.x, f.y), d = Math.hypot(px - p.x, py - p.y + corps);
+      if (d < 24 && d < min) { min = d; choix = f.id; }
     }
     return choix;
   }
@@ -490,7 +504,7 @@ export class Vue {
   private cercles(alpha: number, choisies: ReadonlySet<number>, ox: number, oy: number): void {
     const { ctx, k } = this;
     for (const { f } of this.troupes) {
-      if (!f.active) continue;
+      if (!f.active || (this.discret && f.camp === 1)) continue;
       const [u, v] = this.uv(f.px + (f.x - f.px) * alpha, f.py + (f.y - f.py) * alpha);
       const x = u * k + ox, y = v * k + oy, r = (f.surMur ? 3.4 : Math.max(1.3, f.rayon * 1.25)) * k;
       if (this.niveau(f) === 7) {
@@ -541,7 +555,7 @@ export class Vue {
     let nb = 0;
     for (const t of this.troupes) {
       const { f } = t;
-      if (f.etat === 'battue' || t.fuite > 2.5) continue;
+      if (f.etat === 'battue' || t.fuite > 2.5 || (this.discret && f.camp === 1)) continue;
       const bouge = f.etat === 'marche' || f.etat === 'charge' || f.etat === 'repli' || t.fuite > 0;
       const bat = f.etat === 'melee' || f.etat === 'mur';
       const rapide = f.etat === 'charge' ? 15 : 9;
@@ -670,7 +684,7 @@ export class Vue {
     ctx.textBaseline = 'middle';
     ctx.font = '700 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
     const H = 21;
-    const ordre = [...this.troupes].filter((t) => t.f.active).sort((p, q) => this.uv(p.f.x, p.f.y)[1] - this.uv(q.f.x, q.f.y)[1]);
+    const ordre = [...this.troupes].filter((t) => t.f.active && !(this.discret && t.f.camp === 1)).sort((p, q) => this.uv(p.f.x, p.f.y)[1] - this.uv(q.f.x, q.f.y)[1]);
     for (const { f, sprite } of ordre) {
       const [u, v] = this.uv(f.px + (f.x - f.px) * alpha, f.py + (f.y - f.py) * alpha);
       const texte = f.heros ? '' : court(b.effectif(f));

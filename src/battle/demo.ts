@@ -15,14 +15,14 @@ const murs = (genre: 'fort' | 'capitale', tier: number): number => Math.round(DA
 const roi: Effect[] = [{ kind: 'unitStat', unit: '*', stat: 'attaque', value: 0.2 }, { kind: 'unitStat', unit: '*', stat: 'pv', value: 0.2 }];
 const base: Omit<BattleSetup, 'kind' | 'player' | 'enemy'> = {
   seed: 7, terrain: Terrain.Plaine, tier: 1, walls: 0, playerWeaponTier: 1, enemyWeaponTier: 1, playerEfficiency: 1, landing: false,
-  playerEffects: [], heroEffects: [], orders: ['charge', 'volee', 'repli'], pillage: false, autoWin: true, siteId: 0, rampart: null,
+  playerEffects: [], heroEffects: [], orders: ['charge', 'volee', 'repli'], pillage: false, autoWin: true, siteId: 0, rampart: null, intel: true, wallLevel: 0,
 };
 
 export const SCENARIOS: Record<string, BattleSetup> = {
   camp: { ...base, kind: 'camp', terrain: Terrain.Foret, player: [armee('Garde du château', [15, 0, 15, 0, 0, 0])], enemy: ennemi('Camp de la Combe', garde('camp', 1)) },
-  fort: { ...base, kind: 'fort', terrain: Terrain.Colline, tier: 3, walls: murs('fort', 3), playerWeaponTier: 2, enemyWeaponTier: 2, player: [armee('Première garnison', [120, 60, 80, 0, 30, 6])], enemy: ennemi('Fort du Guet', garde('fort', 3)) },
+  fort: { ...base, kind: 'fort', terrain: Terrain.Colline, tier: 3, walls: murs('fort', 3), wallLevel: 2, playerWeaponTier: 2, enemyWeaponTier: 2, player: [armee('Première garnison', [120, 60, 80, 0, 30, 6])], enemy: ennemi('Fort du Guet', garde('fort', 3)) },
   capitale: {
-    ...base, kind: 'capitale', terrain: Terrain.Prairie, tier: 5, walls: murs('capitale', 5), playerWeaponTier: 5, enemyWeaponTier: 6, heroEffects: roi, playerEffects: roi,
+    ...base, kind: 'capitale', terrain: Terrain.Prairie, tier: 5, walls: murs('capitale', 5), wallLevel: 3, playerWeaponTier: 5, enemyWeaponTier: 6, heroEffects: roi, playerEffects: roi,
     player: [armee('Garde royale', [260, 180, 200, 0, 90, 14], true, 0), armee('Garnison du gué', [280, 160, 180, 0, 80, 12], false, 1), armee('Garnison des monts', [260, 200, 180, 0, 80, 10], false, 2)],
     enemy: ennemi('Capitale rivale', garde('capitale', 5)),
   },
@@ -31,7 +31,8 @@ export const SCENARIOS: Record<string, BattleSetup> = {
     enemy: ennemi('', [22, 6, 10, 0, 12, 0]), rampart: { level: 2, segments: 12, gates: 1, towers: 2, onWall: [6, 0, 20, 0, 0, 0] },
   },
   debarquement: { ...base, kind: 'camp', terrain: Terrain.Plaine, tier: 4, landing: true, playerWeaponTier: 7, enemyWeaponTier: 4, player: [armee('Troupe de mer', [40, 30, 40, 0, 10, 0])], enemy: ennemi('Camp des Dunes', garde('camp', 4)) },
-  pillage: { ...base, kind: 'fort', terrain: Terrain.Montagne, tier: 3, walls: murs('fort', 3), playerWeaponTier: 3, enemyWeaponTier: 2, pillage: true, player: [armee('Première garnison', [60, 40, 50, 0, 30, 0])], enemy: ennemi('Fort du Col', garde('fort', 3)) },
+  inconnu: { ...base, kind: 'fort', terrain: Terrain.Marais, tier: 3, intel: false, walls: murs('fort', 3), wallLevel: 1, playerWeaponTier: 2, enemyWeaponTier: 2, player: [armee('Première garnison', [110, 60, 70, 0, 30, 4])], enemy: ennemi('Fort des Joncs', garde('fort', 3)) },
+  pillage: { ...base, kind: 'fort', terrain: Terrain.Montagne, tier: 3, walls: murs('fort', 3), wallLevel: 2, playerWeaponTier: 3, enemyWeaponTier: 2, pillage: true, player: [armee('Première garnison', [60, 40, 50, 0, 30, 0])], enemy: ennemi('Fort du Col', garde('fort', 3)) },
 };
 
 const journal: string[] = [];

@@ -71,12 +71,58 @@ async function profil(nom, scenarios) {
       const e = vue.versEcran(f.x, f.y);
       for (const [dx, dy] of [[0, -8], [0, 6], [-18, 0], [18, 0], [0, -30], [-26, -40], [26, -40]]) {
         const q = { x: e.x + dx, y: e.y + dy };
-        if (vue.toucher(q.x, q.y) === f.id && document.elementFromPoint(q.x, q.y)?.tagName === 'CANVAS') return { ...q, id: f.id };
+        // Au cœur de la troupe, pas sur sa lisière : elle marche pendant que le doigt descend.
+        if ([[0, 0], [-7, 0], [7, 0], [0, -7], [0, 7]].every(([a, z]) => vue.toucher(q.x + a, q.y + z) === f.id) && document.elementFromPoint(q.x, q.y)?.tagName === 'CANVAS') return { ...q, id: f.id };
       }
     }
     return null;
   }, [camp, unites]);
   const etat = (id) => p.evaluate((i) => { const { bataille: b } = window.bataille; const f = b.formations[i]; return { temps: b.temps, fini: !!b.fini, consigne: f?.consigne.type, etat: f?.etat, charge: f?.chargeAttente, volee: f?.voleeAttente }; }, id);
+  const cdp = tactile ? await ctx.newCDPSession(p) : null;
+  const camera = () => p.evaluate(() => window.bataille.vue.camera);
+  /** Zoom et déplacement : deux doigts au téléphone, molette et glisser à la souris. Les gestes ne donnent aucun ordre. */
+  const gestes = async (sc) => {
+    const consignes = () => p.evaluate(() => JSON.stringify([window.bataille.bataille.formations.filter((f) => f.camp === 0).map((f) => f.consigne), document.querySelectorAll('.bat-corps .choisi').length]));
+    const r = await p.evaluate(() => { const q = window.bataille.vue.versEcran(18, 30); return { x: q.x, y: q.y }; });
+    const avant = await consignes(), c0 = await camera();
+    const doigts = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+    if (tactile) {
+      await doigts('touchStart', [[r.x - 30, r.y], [r.x + 30, r.y]]);
+      for (let i = 1; i <= 6; i++) await doigts('touchMove', [[r.x - 30 - i * 7, r.y], [r.x + 30 + i * 7, r.y]]);
+    } else { await p.mouse.move(r.x, r.y); for (let i = 0; i < 4; i++) await p.mouse.wheel(0, -150); await p.waitForTimeout(100); }
+    const c1 = await camera();
+    exiger(c1.k > c0.k * 1.5, `${sc} : le zoom ne grossit pas (${c0.k} puis ${c1.k})`);
+    if (tactile) { for (let i = 1; i <= 6; i++) await doigts('touchMove', [[r.x - 72 + i * 8, r.y + i * 8], [r.x + 72 + i * 8, r.y + i * 8]]); await doigts('touchEnd', []); }
+    else { await p.mouse.down(); await p.mouse.move(r.x + 30, r.y + 30); await p.mouse.move(r.x + 60, r.y + 60); await p.mouse.up(); }
+    const c2 = await camera();
+    exiger(Math.hypot(c2.u - c1.u, c2.v - c1.v) > 1, `${sc} : la vue ne se déplace pas`);
+    await p.waitForTimeout(120);
+    await photo(`${sc}-zoom`);
+    if (tactile) {
+      await doigts('touchStart', [[r.x - 90, r.y], [r.x + 90, r.y]]);
+      for (let i = 1; i <= 8; i++) await doigts('touchMove', [[r.x - 90 + i * 9, r.y], [r.x + 90 - i * 9, r.y]]);
+      await doigts('touchEnd', []);
+    } else for (let i = 0; i < 8; i++) await p.mouse.wheel(0, 300);
+    await p.waitForTimeout(100);
+    exiger(Math.abs((await camera()).k - c0.k) < 0.01, `${sc} : la vue ne revient pas à l'ensemble du terrain`);
+    exiger((await consignes()) === avant, `${sc} : un geste de caméra a donné un ordre`);
+    dire(`${sc} : zoom x${(c1.k / c0.k).toFixed(1)}, déplacement et retour`);
+  };
+  /** Chaque formation est joignable au doigt, et le reste pendant l'appui. */
+  const joignables = async (sc) => {
+    const m = await p.evaluate(async () => {
+      const { bataille: b, vue } = window.bataille;
+      const p0 = b.formations.filter((f) => f.active).map((f) => {
+        const e = vue.versEcran(f.x, f.y);
+        const o = [[0, -8], [0, 6], [-18, 0], [18, 0], [0, -30], [-26, -40], [26, -40]].map(([x, y]) => [e.x + x, e.y + y]).find((q) => vue.toucher(q[0], q[1]) === f.id);
+        return [f, o];
+      });
+      await new Promise((ok) => setTimeout(ok, 120));
+      return { sans: p0.filter((q) => !q[1]).map((q) => q[0].unite), perdues: p0.filter(([f, o]) => o && vue.toucher(o[0], o[1]) !== f.id).length, total: p0.length };
+    });
+    exiger(!m.sans.length, `${sc} : formations impossibles à toucher : ${m.sans.join(', ')}`);
+    dire(`${sc} : ${m.total} formations toutes joignables, ${m.perdues} changée(s) en 120 ms`);
+  };
   const mesurer = () => p.evaluate(async () =>{ const { mesures: x, vue } = window.bataille; const a = { ...x }, t = performance.now(); await new Promise((ok) => setTimeout(ok, 1500)); return { ips: ((x.images - a.images) * 1000) / (performance.now() - t), js: (x.js - a.js) / Math.max(1, x.images - a.images), figurines: vue.figurines }; });
   const ouvrirMenu = async () => { if (await p.locator('.bat-menu').isVisible()) await appuyer('[data-b=menu]'); };
 
@@ -91,6 +137,11 @@ async function profil(nom, scenarios) {
     await photo(`${n}-a-deploiement`);
     const deborde = await p.evaluate(() => { const c = document.querySelector('.bat-feuille'); return c.scrollWidth > c.clientWidth + 1; });
     exiger(!deborde, `${sc} : la feuille déborde en largeur`);
+    if (sc === 'inconnu') {
+      const t = await p.locator('.bat-camp.ennemi').innerText();
+      const vrais = await p.evaluate(() => window.bataille.bataille.setup.enemy.troops.filter((n) => n > 0).map(String));
+      exiger(/éclaireurs/.test(t) && !vrais.some((n) => t.split(/\D+/).includes(n)), `défense inconnue dévoilée : ${t}`);
+    }
     if (sc === 'pillage') { // calcul automatique dès le déploiement
       await appuyer('[data-b=auto-debut]');
     } else {
@@ -100,6 +151,7 @@ async function profil(nom, scenarios) {
       exiger(petits === 0, `${sc} : ${petits} bouton(s) de moins de 44 px`);
       await photo(`${n}-b-debut`);
       if (sc === 'capitale') { const m = await mesurer(); dire(`${sc}, au début : ${m.ips.toFixed(0)} images/s, ${m.js.toFixed(2)} ms de JS par image, ${m.figurines} figurines`); exiger(m.ips >= 30, 'moins de 30 images/s'); }
+      if (sc === 'camp' || sc === 'capitale') { await joignables(sc); await gestes(sc); }
       // Une troupe, un lieu.
       const lance = await viser(0, ['lancier', 'epeiste']);
       exiger(lance, `${sc} : aucune formation touchable`);
@@ -107,7 +159,7 @@ async function profil(nom, scenarios) {
       const but = await p.evaluate(() => { const { vue } = window.bataille; for (const [x, y] of [[18, 31], [10, 32], [26, 32], [18, 34], [6, 30]]) { const q = vue.versEcran(x, y); if (vue.toucher(q.x, q.y) < 0) return q; } return null; });
       exiger(but, 'aucun lieu libre');
       await taper(but);
-      { const e = await etat(lance.id); exiger(e.consigne === 'aller', `${sc} : la troupe ne va pas au lieu touché (${JSON.stringify([e, lance, but, await p.evaluate(() => [document.querySelector('.bat-choix').textContent, document.querySelector('.bat-message').textContent])])})`); }
+      exiger((await etat(lance.id)).consigne === 'aller', `${sc} : la troupe ne va pas au lieu touché`);
       // Pause active : le temps s'arrête, les ordres passent.
       await appuyer('[data-b=pause]');
       const t0 = (await etat(lance.id)).temps;
@@ -170,13 +222,13 @@ async function profil(nom, scenarios) {
   await ctx.close();
 }
 
-const TOUS = ['camp', 'fort', 'capitale', 'raid', 'debarquement', 'pillage'];
+const TOUS = ['camp', 'fort', 'capitale', 'raid', 'debarquement', 'inconnu', 'pillage'];
 let code = 0;
 try {
   const seul = process.argv[2];
   if (!seul || seul === 'tel') await profil('tel', TOUS);
   if (!seul || seul === 'pc') await profil('pc', TOUS);
-  if (!seul || seul === 'couche') await profil('couche', ['capitale', 'raid']);
+  if (!seul || seul === 'couche') await profil('couche', ['capitale', 'raid', 'inconnu']);
   console.log(`Parcours réussi. Captures : ${CAPTURES}`);
 } catch (e) {
   console.error('ÉCHEC', e);

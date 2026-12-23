@@ -10,7 +10,7 @@ const seule = (u: UnitId, n: number): Troops => UNIT_IDS.map((x) => (x === u ? n
 const bataille = (joueur: Troops, ennemi: Troops, o: Partial<BattleSetup> = {}): BattleSetup => ({
   kind: 'camp', seed: 1, terrain: 4, tier: 1, walls: 0, playerWeaponTier: 2, enemyWeaponTier: 2, playerEfficiency: 1, landing: false,
   player: [{ garrisonId: 1, campId: 1, name: 'A', troops: joueur, hero: false }], enemy: { garrisonId: -1, campId: -1, name: 'E', troops: ennemi, hero: false },
-  playerEffects: [], heroEffects: [], orders: ['charge', 'volee', 'repli'], pillage: false, autoWin: false, siteId: 0, rampart: null, ...o,
+  playerEffects: [], heroEffects: [], orders: ['charge', 'volee', 'repli'], pillage: false, autoWin: false, siteId: 0, rampart: null, intel: true, wallLevel: o.walls ? 2 : 0, ...o,
 });
 /** Moyenne sur plusieurs graines : victoires et part de nos pertes. */
 function moyenne(s: BattleSetup, nb = 24): { victoires: number; pertes: number; tenus: number; duree: number } {

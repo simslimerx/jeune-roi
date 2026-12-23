@@ -1,7 +1,7 @@
 /** Écran de bataille : déploiement, combat au doigt ou à la souris, bilan. */
 import './bataille.css';
 import { UNIT_IDS } from '../contracts';
-import type { BattleOrder, BattleResult, BattleSetup, Troops, UnitId } from '../contracts';
+import type { BattleOrder, BattleResult, BattleSetup, Troops, UnitId, WeaponTier } from '../contracts';
 import { ART } from '../art';
 import { DATA, texteEffetSpecial, texteHeros, texteNiveauArmes, texteNiveauRempart, texteTerrain, texteUnite } from '../data';
 import { Bataille, DT, DUREE_MAX } from './moteur';
@@ -195,10 +195,9 @@ export function ouvrirBataille(conteneur: HTMLElement, setup: BattleSetup, onEnd
     racine.append(voile);
   }
 
-  function toucher(x: number, y: number, ajouter: boolean): void {
+  function toucher(x: number, y: number, id: number, ajouter: boolean): void {
     if (!vue || phase !== 'combat') return;
     actions.hidden = true;
-    const id = vue.toucher(x, y);
     const f = id >= 0 ? bataille.formations[id]! : null;
     if (f?.camp === 0) {
       if (ajouter) { if (choisies.has(id)) choisies.delete(id); else choisies.add(id); }
@@ -344,12 +343,13 @@ export function ouvrirBataille(conteneur: HTMLElement, setup: BattleSetup, onEnd
 
   // ── Gestes ──
   const doigts = new Map<number, { x: number; y: number }>();
-  let depart: { x: number; y: number; t: number } | null = null, bouge = false;
+  // La cible est celle qui est sous le doigt quand il se POSE : les troupes bougent pendant l'appui.
+  let depart: { x: number; y: number; id: number } | null = null, bouge = false;
   const pos = (e: PointerEvent | WheelEvent): { x: number; y: number } => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   canvas.addEventListener('pointerdown', (e) => {
     try { canvas.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ }
     doigts.set(e.pointerId, pos(e));
-    if (doigts.size === 1) { depart = { ...pos(e), t: performance.now() }; bouge = e.button > 0; } else bouge = true;
+    if (doigts.size === 1) { const q = pos(e); depart = { ...q, id: vue?.toucher(q.x, q.y) ?? -1 }; bouge = e.button > 0; } else bouge = true;
   }, { signal });
   canvas.addEventListener('pointermove', (e) => {
     const avant = doigts.get(e.pointerId);
@@ -369,7 +369,7 @@ export function ouvrirBataille(conteneur: HTMLElement, setup: BattleSetup, onEnd
   const lever = (e: PointerEvent): void => {
     if (!doigts.delete(e.pointerId)) return;
     if (!doigts.size) {
-      if (e.type === 'pointerup' && !bouge && depart) toucher(depart.x, depart.y, e.shiftKey || e.ctrlKey);
+      if (e.type === 'pointerup' && !bouge && depart) toucher(depart.x, depart.y, depart.id, e.shiftKey || e.ctrlKey);
       depart = null;
     }
   };
@@ -394,18 +394,37 @@ export function ouvrirBataille(conteneur: HTMLElement, setup: BattleSetup, onEnd
     h('div', 'bat-unites', ...UNIT_IDS.map((u, i) => { if (!t[i]) return null; const s = h('span', '', unite(u, camp), TB.nombre(t[i]!)); s.title = nomUnite(u); return s; }));
   const titre = (): string => (setup.pillage ? `${TB.pillage} : ` : '') + TB.titres[setup.kind];
 
+  /**
+   * Défense non espionnée : rien ici ne vient de `setup.enemy`. On part de la garnison
+   * habituelle d'un lieu de ce genre et de ce tier, avec une large marge.
+   */
+  function supposition(): { bas: number; haut: number; chances: [number, number] } {
+    const b = DATA.balance, g = b.siteGarrison[setup.kind];
+    const n = g.base * setup.tier ** g.pow;
+    const chance = (k: number): number => {
+      const armes = b.siteWeaponTier[Math.min(setup.tier, b.siteWeaponTier.length) - 1] as WeaponTier;
+      const e = estimate({ ...setup, enemyWeaponTier: armes, enemy: { ...setup.enemy, troops: g.mix.map((m) => Math.round(m * n * k)) }, walls: setup.walls > 0 ? Math.round(g.walls * setup.tier ** b.siteWallsTierPow) : 0 });
+      return Math.min(95, Math.max(5, Math.round((e.winChance * 100) / 5) * 5));
+    };
+    const rond = (v: number): number => { const p = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1) * (v >= 10 ? 5 : 1); return Math.max(1, Math.round(v / p) * p); };
+    return { bas: rond(n * 0.65), haut: rond(n * 1.5), chances: [chance(1.5), chance(0.65)] };
+  }
+
   function deploiement(): HTMLElement {
-    const e = estimate(setup);
+    const su = setup.intel ? null : supposition();
+    const e = su ? { winChance: su.chances[1] / 100, lossRatio: 0 } : estimate(setup);
     const n0 = setup.player.reduce((s, a) => s + total(a.troops), 0), n1 = total(setup.enemy.troops);
     const couleur = e.winChance >= 0.65 ? '#4f9d45' : e.winChance >= 0.4 ? '#dba638' : '#c63a2e';
     const jauge = h('i');
-    jauge.style.cssText = `width:${Math.round(e.winChance * 100)}%;background:${couleur}`;
+    jauge.style.cssText = su
+      ? `width:${su.chances[1]}%;background:linear-gradient(90deg,#8a7350 ${(100 * su.chances[0]) / su.chances[1]}%,transparent 0),repeating-linear-gradient(115deg,#b79a6a 0 6px,#d9c59b 6px 12px)`
+      : `width:${Math.round(e.winChance * 100)}%;background:${couleur}`;
     // Qui bat qui, pour les seules rencontres possibles aujourd'hui : nos avantages d'abord.
-    const la = (u: UnitId, camp: 0 | 1): boolean => { const i = UNIT_IDS.indexOf(u); return camp === 1 ? !!setup.enemy.troops[i] : setup.player.some((a) => a.troops[i]); };
+    const la = (u: UnitId, camp: 0 | 1): boolean => { const i = UNIT_IDS.indexOf(u); return camp === 1 ? !!su || !!setup.enemy.troops[i] : setup.player.some((a) => a.troops[i]); };
     const paires = ([['lancier', 'cavalier'], ['cavalier', 'archer'], ['archer', 'epeiste'], ['epeiste', 'lancier'], ['cavalier', 'siege']] as [UnitId, UnitId][])
       .flatMap(([a, b]) => ([[a, b, 0], [a, b, 1]] as [UnitId, UnitId, 0 | 1][]).filter(([x, y, c]) => la(x, c) && la(y, (1 - c) as 0 | 1)))
-      .sort((p, q) => p[2] - q[2]).slice(0, 8);
-    const cercle = h('div', 'bat-cercle', ...paires.map(([a, b, c]) => { const s = h('span', '', unite(a, c), trace('bat'), unite(b, (1 - c) as 0 | 1)); s.title = `${nomUnite(a)} > ${nomUnite(b)}`; return s; }),
+      .filter((x) => !su || x[2] === 0).sort((p, q) => p[2] - q[2]).slice(0, 8);
+    const cercle = h('div', 'bat-cercle', ...paires.map(([a, b, c]) => { const s = h('span', '', unite(a, c), trace('bat'), su ? image(`u.${b}.1.1`) : unite(b, (1 - c) as 0 | 1)); s.title = `${nomUnite(a)} > ${nomUnite(b)}`; return s; }),
       setup.walls > 0 && la('siege', 0) ? h('span', '', unite('siege', 0), trace('bat'), image('i.rempart', 'mur')) : null);
     const lieu = [texteTerrain(terrainDeBataille(setup.terrain)).nom, setup.landing ? TB.debarquement : ''].filter(Boolean).join(', ');
     const special = (n: number): string => { const s = DATA.balance.weaponTiers[n - 1]!.special; return s ? `, ${texteEffetSpecial(s).nom.toLowerCase()}` : ''; };
@@ -422,17 +441,23 @@ export function ouvrirBataille(conteneur: HTMLElement, setup: BattleSetup, onEnd
     const feuille = h('div', 'bat-voile', h('div', 'bat-feuille',
       h('div', 'corps',
         h('div', '', h('h2', '', titre()), h('p', 'sous', setup.kind === 'raid' || !setup.enemy.name ? lieu : `${setup.enemy.name}. ${lieu}`)),
-        h('div', '', h('h3', '', TB.chances), h('div', 'bat-chances', h('b', '', `${Math.round(Math.min(0.99, Math.max(0.01, e.winChance)) * 100)} %`), h('strong', '', TB.avis(e.winChance))),
-          h('div', 'bat-jauge', jauge), h('p', 'sous', TB.pertesPrevues(e.lossRatio))),
+        h('div', '', h('h3', '', TB.chances), h('div', 'bat-chances', h('b', '', su ? TB.inconnu.chances(...su.chances) : `${Math.round(Math.min(0.99, Math.max(0.01, e.winChance)) * 100)} %`), h('strong', '', su ? TB.inconnu.avis : TB.avis(e.winChance))),
+          h('div', 'bat-jauge', jauge), h('p', 'sous', su ? TB.inconnu.pertes : TB.pertesPrevues(e.lossRatio))),
         h('div', 'bat-face',
           h('div', 'bat-camp', h('h3', '', `${TB.nous} : ${TB.nombre(n0)}`), h('p', 'sous', texteNiveauArmes(setup.playerWeaponTier).nom + special(setup.playerWeaponTier)), ...armees,
             setup.playerEfficiency < 0.995 ? h('p', 'sous', TB.efficacite(setup.playerEfficiency)) : null,
             setup.rampart ? h('p', 'sous', TB.rempart(nomRempart(setup.rampart.level), total(setup.rampart.onWall))) : null),
-          h('div', 'bat-camp ennemi', h('h3', '', `${TB.ennemi} : ${TB.nombre(n1)}`), h('p', 'sous', texteNiveauArmes(setup.enemyWeaponTier).nom + special(setup.enemyWeaponTier)), listeUnites(setup.enemy.troops, 1),
+          su ? campInconnu(su.bas, su.haut) : h('div', 'bat-camp ennemi', h('h3', '', `${TB.ennemi} : ${TB.nombre(n1)}`), h('p', 'sous', texteNiveauArmes(setup.enemyWeaponTier).nom + special(setup.enemyWeaponTier)), listeUnites(setup.enemy.troops, 1),
             setup.walls > 0 ? h('p', 'sous', TB.murs(setup.walls)) : null)),
         h('div', '', h('h3', '', TB.bat), cercle, marques(), h('p', 'sous', TB.figurines))),
       h('div', 'boutons', auto, commencer)));
     return feuille;
+  }
+  function campInconnu(bas_: number, haut_: number): HTMLElement {
+    const ombre = (u: UnitId): HTMLElement => { const s = h('span', 'ombre', image(`u.${u}.1.1`), '?'); s.title = TB.inconnu.unite; return s; };
+    return h('div', 'bat-camp ennemi', h('h3', '', TB.ennemi), h('p', 'effectif', TB.inconnu.effectif(bas_, haut_)), h('p', 'sous', TB.inconnu.armes),
+      h('div', 'bat-unites', ombre('lancier'), ombre('archer'), ombre('cavalier')),
+      setup.walls > 0 ? h('p', 'sous', TB.inconnu.murs) : null, h('p', 'conseil', image('i.espionnage'), h('span', '', TB.inconnu.conseil)));
   }
   function marques(): HTMLElement {
     const p = h('div', 'bat-marques');
@@ -446,6 +471,7 @@ export function ouvrirBataille(conteneur: HTMLElement, setup: BattleSetup, onEnd
   function demarrer(): void {
     racine.querySelector('.bat-voile')?.remove();
     phase = 'combat';
+    vue!.discret = false;
     racine.append(haut, bas, message);
     majHaut();
     majBas();
@@ -494,6 +520,7 @@ export function ouvrirBataille(conteneur: HTMLElement, setup: BattleSetup, onEnd
   const prete = chargerSprites(bataille).then((s) => {
     if (signal.aborted) return;
     vue = new Vue(canvas, bataille, s);
+    vue.discret = !setup.intel;
     mesurer();
     options.onPret?.({ bataille, vue, mesures });
   });

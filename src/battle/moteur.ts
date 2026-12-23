@@ -41,6 +41,8 @@ export const REGLAGES = {
   front: 1.6,
   /** Tireurs utiles par soldat visé. */
   frontTir: 5,
+  /** Distance à laquelle les soldats sans place débordent sur une autre troupe. */
+  debord: 6,
   /** Un tireur pris au corps à corps se bat mal. */
   tireurEnMelee: 0.45,
   /** Soldats qui peuvent frapper un mur en même temps. */
@@ -148,9 +150,6 @@ function bonus(effets: Effect[], unite: UnitId): Record<'pv' | 'attaque' | 'vite
   return b;
 }
 
-/** Niveau de mur ennemi, déduit du lieu (setup ne donne que ses PV). */
-export const niveauMurEnnemi = (s: BattleSetup): number => (s.kind === 'capitale' ? 3 : s.kind === 'camp' || s.tier <= 2 ? 1 : 2);
-
 /** Bilan des forces d'une unité contre une autre : > 1 avantage, < 1 désavantage. */
 export const rapport = (a: UnitId, b: UnitId): number => DATA.units[a].versus[b] / DATA.units[b].versus[a];
 
@@ -206,7 +205,7 @@ export class Bataille {
     const { setup } = this;
     const b = DATA.balance.wallBattle;
     if (setup.walls > 0) {
-      const niveau = niveauMurEnnemi(setup);
+      const niveau = borner(setup.wallLevel, 1, 3);
       this.murs[1] = { camp: 1, pv: setup.walls, pvMax: setup.walls, niveau, debout: true, portee: b.porteeArchers[niveau - 1]!, protection: b.protection[niveau - 1]!, touche: 0 };
     }
     if (setup.rampart) {
@@ -257,6 +256,8 @@ export class Bataille {
     const place: Record<UnitId, [number, number]> = {
       lancier: [-ecart, 0], epeiste: [ecart, 0], archer: [-ecart * 0.9, 4.6], eclaireur: [aile * large * 0.42, 5.5], cavalier: [aile * large * 0.4, 1.5], siege: [ecart * 0.9, 6.6],
     };
+    // Bande étroite : la cavalerie se forme en seconde ligne, sinon elle recouvre l'infanterie et le doigt ne sait plus qui il touche.
+    if (large < 20) place.cavalier = [0, 9.2];
     const somme = (u: number): number => troupes.reduce((s, a) => s + entier(a.t[u]), 0);
     // Une ligne tenue par un seul type se centre.
     if (!somme(0) || !somme(1)) place.lancier[0] = place.epeiste[0] = 0;
@@ -721,7 +722,7 @@ export class Bataille {
     const prise = this.enMelee(f);
     if (prise && prise.id !== f.cible && !(f.charge > 0 && prise.unite !== 'lancier')) { f.cible = prise.id; f.viseMur = false; }
     if (f.viseMur && mur?.debout) {
-      const portee = f.tireur ? f.portee + 3 : f.rayon * 0.5 + 1.1;
+      const portee = f.tireur ? f.portee + (f.unite === 'siege' ? 5 : 3) : f.rayon * 0.5 + 1.1;
       const ym = Y_MUR[autre], sens = f.camp === 0 ? 1 : -1;
       if (Math.abs(f.y - ym) <= portee) { f.etat = 'mur'; return; }
       this.aller(f, f.x, ym + sens * portee * 0.98, 0, f.vitesse);
@@ -774,7 +775,7 @@ export class Bataille {
     if (this.murs[f.camp]?.debout && this.derriere(f)) return;
     const sens = f.camp === 0 ? 1 : -1;
     if (this.murs[autre]?.debout) {
-      const ligne = Y_MUR[autre] + sens * (f.tireur ? 21 : 19.5);
+      const ligne = Y_MUR[autre] + sens * (f.tireur ? 24.5 : 23.5);
       if ((f.y - ligne) * sens > 0.5) { this.aller(f, f.x, ligne, 0, Math.min(f.vitesse, 0.8)); f.etat = 'marche'; }
       return;
     }
@@ -812,7 +813,8 @@ export class Bataille {
       for (let j = i + 1; j < fs.length; j++) {
         const b = fs[j]!;
         if (!b.active || b.surMur) continue;
-        const min = (a.rayon + b.rayon) * 0.85;
+        // Dans la mêlée les rangs se confondent : personne n'est tenu à l'écart du combat par ses voisins.
+        const min = (a.rayon + b.rayon) * (a.etat === 'melee' || b.etat === 'melee' ? 0.4 : 0.85);
         let dx = b.x - a.x;
         const dy = b.y - a.y;
         if (dy >= min || dy <= -min || dx >= min || dx <= -min) continue;
@@ -895,11 +897,30 @@ export class Bataille {
       this.blesser(e, k * this.parCoup(f, e) * force);
       reste -= k;
     }
+    if (reste > 0.5) this.deborder(f, cible, reste, m);
   }
 
   private dansLaBreche(f: Formation): boolean {
     const mur = this.murs[(1 - f.camp) as 0 | 1];
     return !!mur && !mur.debout && Math.abs(f.y - Y_MUR[mur.camp]) < REGLAGES.gravatsRayon;
+  }
+
+  /**
+   * Une grande troupe n'est jamais clouée tout entière par une petite : les tireurs libres
+   * continuent de tirer, les fantassins sans place débordent sur les ennemis voisins.
+   * C'est ce qui rend l'issue indépendante du découpage en garnisons.
+   */
+  private deborder(f: Formation, cible: Formation, reste: number, m: number): void {
+    let choix: Formation | null = null, max = 0;
+    for (const e of this.parCamp[(1 - f.camp) as 0 | 1]) {
+      if (!e.active || e.id === cible.id || !this.atteignable(f, e) || (!f.tireur && this.separes(f, e))) continue;
+      if (this.distance(f, e) > (f.tireur ? this.porteeDe(f) : REGLAGES.debord)) continue;
+      const note = this.note(f, e);
+      if (note > max) { max = note; choix = e; }
+    }
+    if (!choix) return;
+    const k = Math.min(reste, f.tireur ? REGLAGES.frontTir * this.nombre(choix) + 10 : this.place(choix));
+    this.blesser(choix, k * this.parCoup(f, choix) * m * (f.tireur ? REGLAGES.tir : 1));
   }
 
   private choquer(f: Formation, c: Formation, n: number): void {
