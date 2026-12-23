@@ -15,14 +15,34 @@ Branche de travail : `claude/wonderful-wozniak-kkotpj`, fusionnée dans `main` �
 - Squelette Vite + TypeScript, workflow `.github/workflows/pages.yml`, page titre publiée. Workflow réussi (run 51208103364).
 - Le chef de projet ne peut pas ouvrir `simslimerx.github.io` depuis sa session (hôte non autorisé) : la vérification se fait par le statut du workflow et par `vite preview` local avec le même `base`.
 
-### Étape 1 : fondations (en cours)
-- [x] `docs/CONCEPTION.md`, `src/contracts.ts` (avec navigation, 32 ressources, 7 niveaux d'armes, cratères)
-- [ ] Carte : génération 700 × 700 + rendu fluide (agent Carte)
-- [ ] Planche de style (agent Images)
-- [ ] Données du jeu (agent Conception)
-- [ ] Vérification PC + téléphone, publication
+### Étape 1 : fondations (fait, sauf la mesure sur vrai téléphone)
+- [x] Contrats, conception, 14 ajouts du commanditaire intégrés
+- [x] Générateur 700 × 700 (`src/map/gen`, v1 figée, ~1,5 s), bords terrestres, Ères
+- [x] Rendu WebGL en carte illustrée (`src/map/view`), publié en visionneuse ; sols peints et motifs en cours de branchement
+- [x] Images : 831, style peint, 5 stades par bâtiment (`src/art`)
+- [x] Données (`src/data`) : 32 ressources, 62 bâtiments, 66 recettes, 166 recherches
+- [x] Catalogue (`src/catalogue`), publié
+- [ ] Performance sur vrai téléphone : à mesurer par le commanditaire (bouton « Test de charge »)
 
-### Étapes 2 à 6 : à faire
+### Étape 2 : cœur du jeu (en cours)
+- [x] Simulation phase 1 (cases, bâtiments, débits, Population, progression, sauvegarde, triche)
+- [ ] Interface jouable (`src/ui`, `jeu.html`) : agent en cours
+- [ ] Bascule : index.html = le jeu, la visionneuse devient carte.html
+
+### Étape 3 : économie complète (en cours)
+- [x] Simulation phase 2 (routes, villages, entrepôts, navigation, remparts)
+- [ ] Panneaux d'interface correspondants
+
+### Étape 4 : batailles (en cours)
+- [ ] Simulation phase 3 (armée, missions, lieux, raids, Ères) : agent en cours
+- [ ] Écran de bataille (`src/battle`, `bataille.html`) : agent en cours
+
+### Étapes 5 et 6 : à faire (son, tutoriel complet, équilibrage par robot)
+
+### À régler à l'équilibrage (signalé par les agents)
+- Revenus réels du robot 3 fois au-dessus de la courbe prévue à 1 h (4 200 à 5 100 or/min contre 1 400) : recaler pour viser 15 à 25 h.
+- Routes maritimes trop rentables (remboursées en 13 à 22 min).
+- Commerces : `countCostStep` élevé pour éviter l'emballement, à vérifier.
 
 ## Décisions
 
@@ -61,3 +81,4 @@ Branche de travail : `claude/wonderful-wozniak-kkotpj`, fusionnée dans `main` �
 
 - **v0.1.0** (commit 05b62fc) : visionneuse de carte (générateur + rendu, test de charge `?perf`), catalogue (`catalogue.html`, 117 images sur 348), planche de style peinte (`planche.html`). Vérifié sur copie propre (tsc, build, 83 tests) et sur le site en ligne (3 pages, aucune erreur de console en profil téléphone). Performance sur vrai téléphone : à mesurer par le commanditaire.
 - **5 niveaux de bâtiment** (demande du commanditaire) : 3 de base + 2 par la recherche, 5 stades d'image. Château, camp et remparts restent à 3 (leurs règles ont 3 niveaux).
+- **v0.1.1** (commit 76340b4) : catalogue complet (831 images, aucun « À venir », 5 niveaux par bâtiment), planche complète. 141 tests. Vérifié en ligne.
