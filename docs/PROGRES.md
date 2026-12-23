@@ -49,3 +49,4 @@ Branche de travail : `claude/wonderful-wozniak-kkotpj`, fusionnée dans `main` �
 - **Remparts** : une enceinte reliée à un camp utilise sa garnison ; sinon on y poste par mission de renfort, rappel instantané.
 - **Population** : formules de départ du commanditaire (400 + 8 P cases, 100 + 2 P soldats, 1 + ⌊√P / 3⌋ camps) dans `BalanceConfig.population`.
 - **Routes** : niveau par case dans `GameState.roadLevel`, `BuildingStore.linked`, bonus dans `BalanceConfig.roadLevels`.
+- **Direction artistique** (choix du commanditaire) : rendu peint, plus détaillé, dans l'esprit des jeux de stratégie médiévaux par navigateur, mais original (rien de copié). Même vue du dessus case par case. La première planche (aplats nets) a été validée puis remplacée par cette direction ; nouvelle planche à valider avant la production du catalogue.
