@@ -62,10 +62,10 @@ export const enum Deposit {
 export const DEPOSIT_COUNT = 10;
 
 export const enum SiteKind {
-  Village = 0, // village abandonné à rallier (~400)
-  Camp = 1, // camp de bandits (~60), gardé
-  Fort = 2, // fort (~30), gardé
-  Capitale = 3, // capitale rivale (8), gardée
+  Village = 0, // village abandonné à rallier (config.villages)
+  Camp = 1, // camp de bandits (config.camps), gardé
+  Fort = 2, // fort, gardé (3 à 4 par capitale, 6 au minimum, 45 au maximum)
+  Capitale = 3, // capitale rivale (config.capitals, 1..20), gardée
   Legende = 4, // lieu légendaire (20), avec récit
   Tresor = 5, // trésor (~15, surtout sur les îles) : or gagné une fois quand la case est achetée
   /**
@@ -88,17 +88,46 @@ export interface Site {
   tier: number;
   /** Vrai si le lieu est sur une île (landmass >= 2). */
   island: boolean;
-  /** Royaume rival auquel le lieu appartient (0..7) ou -1. Les capitales ont realm = leur rang 0..7. */
+  /** Royaume rival auquel le lieu appartient (0..capitals-1) ou -1. Les capitales ont realm = leur rang. */
   realm: number;
   /** Legende : index 0..19 du récit. Cratere : index 0..7 du récit de cratère. Sinon -1. */
   legendId: number;
 }
 
 /**
+ * Réglages d'une nouvelle partie, choisis à l'écran de configuration. Ils font
+ * partie de la sauvegarde avec la graine et ne changent plus ensuite.
+ */
+export interface WorldConfig {
+  seed: number; // entier 32 bits non signé
+  villages: number; // 50..800, défaut 400
+  camps: number; // 0..200, défaut 60
+  capitals: number; // 1..20, défaut 8
+}
+
+export const WORLD_CONFIG_LIMITS = {
+  villages: { min: 50, max: 800, def: 400 },
+  camps: { min: 0, max: 200, def: 60 },
+  capitals: { min: 1, max: 20, def: 8 },
+} as const;
+
+export type WorldPreset = 'paisible' | 'normal' | 'conquerant';
+/** Préréglages rapides (la graine reste libre). */
+export const WORLD_PRESETS: Record<WorldPreset, Omit<WorldConfig, 'seed'>> = {
+  paisible: { villages: 600, camps: 20, capitals: 4 },
+  normal: { villages: 400, camps: 60, capitals: 8 },
+  conquerant: { villages: 300, camps: 140, capitals: 14 },
+};
+export const MAX_REALMS = 20;
+
+/**
  * Monde généré. Purement numérique pour traverser postMessage sans coût.
- * Déterministe : même graine => mêmes tableaux, octet pour octet.
+ * Déterministe : même WorldConfig => mêmes tableaux, octet pour octet.
  */
 export interface WorldData {
+  /** Réglages demandés. Les nombres réels de lieux sont dans `sites` (le générateur respecte exactement capitals, et villages/camps sauf impossibilité géographique). */
+  config: WorldConfig;
+  /** Graine réellement utilisée (= config.seed, ou une graine dérivée si la vérification a exigé une nouvelle tentative ; toujours la même pour un même config). */
   seed: number;
   size: number; // = MAP_SIZE
   terrain: Uint8Array; // Terrain par case
@@ -135,9 +164,9 @@ export interface GenProgress {
 
 /** Fourni par src/map/. generateWorld est pur (Node et worker). */
 export interface MapGenApi {
-  generateWorld(seed: number, onProgress?: (p: GenProgress) => void): WorldData;
+  generateWorld(config: WorldConfig, onProgress?: (p: GenProgress) => void): WorldData;
   /** Lance la génération dans un Web Worker. */
-  generateWorldAsync(seed: number, onProgress?: (p: GenProgress) => void): Promise<WorldData>;
+  generateWorldAsync(config: WorldConfig, onProgress?: (p: GenProgress) => void): Promise<WorldData>;
 }
 
 // ───────────────────────── État des cases ─────────────────────────
@@ -230,7 +259,8 @@ export interface RankDef {
   needAuthority: number; // score d'Autorité total
   needTiles: number; // cases possédées
   needVillages: number; // villages reliés
-  needCapitals: number; // capitales soumises
+  /** Part des capitales de la partie à avoir soumises (0..1, arrondie vers le haut) : s'adapte au nombre choisi. */
+  needCapitalShare: number;
   /** Effets permanents accordés en atteignant le rang. */
   effects: Effect[];
 }
@@ -768,6 +798,8 @@ export interface GameState {
   ownedCount: number;
   authorityScore: number;
   capitalsSubdued: number;
+  /** Nombre de capitales de cette partie (= world.config.capitals). Couronnement quand capitalsSubdued l'atteint. */
+  capitalsTotal: number;
   crowned: boolean;
   readonly cheat: CheatState;
 }
@@ -775,7 +807,7 @@ export interface GameState {
 export interface SaveMeta {
   slot: string;
   name: string;
-  seed: number;
+  config: WorldConfig;
   savedAt: number; // Date.now()
   gameTime: number;
   rank: Rank;
@@ -915,14 +947,14 @@ export interface GameSim {
   serialize(slot: string, name: string): SaveData;
 }
 
-/** Fourni par src/sim/. La graine du monde est dans la sauvegarde : on régénère le monde puis on applique. */
+/** Fourni par src/sim/. Les réglages du monde sont dans la sauvegarde : on régénère le monde puis on applique. */
 export interface SimApi {
   SAVE_VERSION: number;
   createGame(world: WorldData, data: GameData, save?: SaveData): GameSim;
   /** Convertit une sauvegarde ancienne vers la version courante. */
   migrateSave(save: SaveData): SaveData;
-  /** Lit la graine sans créer la partie. */
-  seedOfSave(save: SaveData): number;
+  /** Lit les réglages du monde sans créer la partie (une sauvegarde ancienne sans réglages donne les valeurs par défaut avec sa graine). */
+  configOfSave(save: SaveData): WorldConfig;
 }
 
 // ─────────────────────── Rendu de carte (src/map) ───────────────────────
@@ -1020,7 +1052,7 @@ export interface ArtApi {
   terrainColor(terrain: Terrain): number;
   /** Palette nommée (interface, royaumes rivaux, etc.). */
   palette: Record<string, string>;
-  /** Couleur 0xRRGGBB d'un royaume rival 0..7 ; -1 = joueur. */
+  /** Couleur 0xRRGGBB d'un royaume rival 0..19 (20 couleurs distinctes) ; -1 = joueur. */
   realmColor(realm: number): number;
   /** Liste de toutes les clés disponibles. */
   keys(): string[];

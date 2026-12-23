@@ -253,4 +253,16 @@ Toujours en débits par minute, jamais épuisés.
 
 Le cuir est déjà prévu, ne pas le doubler. Créer des recettes d'entrepôt avec ces ressources, par exemple vin + miel + pain = **Banquet royal**, et chevaux + cuir + armes = **Chevalerie**. Étaler les déblocages sur les 7 rangs pour ne pas submerger le joueur, et regrouper les ressources par catégorie dans l'interface pour que 31 ressources restent lisibles sur téléphone.
 
+## Ajout 6 : écran de configuration d'une nouvelle partie
+
+Un écran de configuration au démarrage d'une nouvelle partie. Le joueur choisit avec des curseurs, faciles à utiliser au doigt :
+
+1. le nombre de villages abandonnés, de 50 à 800, 400 par défaut;
+2. le nombre de camps de bandits, de 0 à 200, 60 par défaut;
+3. le nombre de capitales rivales, de 1 à 20 maximum, 8 par défaut.
+
+Ajouter aussi la graine de la carte (aléatoire ou saisie) et 3 préréglages rapides : Paisible, Normal, Conquérant. Un bouton Jouer lance tout de suite avec les valeurs par défaut, sans obliger à régler quoi que ce soit.
+
+Conséquences : le couronnement a lieu quand toutes les capitales choisies sont soumises, et non plus 8 fixes; le générateur respecte ces nombres, répartit bien les lieux et garantit que chaque capitale est atteignable, même avec 20; l'économie reste jouable avec peu de villages; les réglages sont enregistrés dans la sauvegarde avec la graine et ne changent plus en cours de partie. Avec une seule capitale, la règle d'une capitale sur une île ne s'applique pas. Paramètres dans le générateur dès l'étape 1, écran à l'étape 2, tests des valeurs minimales et maximales.
+
 **Conséquences sur le mandat initial** : partout où il est écrit « 20 ressources », lire « 31 ressources » ; les armes ont 6 niveaux. Le critère de fin devient : « les 31 ressources, les recettes, les améliorations, la navigation et les niveaux d'armes fonctionnent et servent à quelque chose » (le niveau 6 reste facultatif pour finir). Le robot doit aussi coloniser au moins une île et soumettre la capitale insulaire.

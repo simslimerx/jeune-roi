@@ -14,15 +14,16 @@ Le joueur hérite d'un château au centre d'un pays de 700 × 700 cases. Il ach�
 
 ## 2. La carte
 
-- 700 × 700 cases, index `i = y * 700 + x`. Générée d'une graine (entier 32 bits), déterministe.
+- 700 × 700 cases, index `i = y * 700 + x`. Générée d'un `WorldConfig` (graine + nombres de lieux), déterministe.
+- **Réglages de nouvelle partie** (`WorldConfig`) : villages 50..800 (400), camps 0..200 (60), capitales 1..20 (8), graine aléatoire ou saisie. Préréglages Paisible, Normal, Conquérant. « Jouer » lance tout de suite avec les valeurs par défaut. Les réglages sont enregistrés dans la sauvegarde et ne changent plus. Le générateur respecte ces nombres, répartit bien les lieux (espacement adapté à la densité, rayon de garde des capitales réduit quand elles sont nombreuses) et garantit que chaque capitale est atteignable, même avec 20. Forts : 3 à 4 par capitale, entre 6 et 45.
 - **Géographie voulue, lisible au zoom éloigné** : un grand continent central irrégulier entouré d'océan, des côtes découpées (baies, caps), **des îles** (une dizaine de taille utile, dont 2 ou 3 grandes), des chaînes de montagnes allongées (pas des taches), des collines en piémont, de grandes forêts, des plaines et prairies en vastes ensembles, des marais dans les zones basses et humides, des lacs, des **rivières qui naissent en montagne et descendent jusqu'à la mer** en grossissant : petites rivières (`Riviere`, non navigables) puis fleuves (`Fleuve`, 2 à 3 cases de large, navigables) dans leur cours inférieur.
 - Terrains (11) : Mer, Côte (plage : terre touchant la mer), Lac, Rivière, Fleuve, Plaine, Prairie, Forêt, Colline, Montagne, Marais.
 - **Tout est achetable sauf la Mer.** Lacs, rivières et fleuves s'achètent (pêche, ponts).
 - Gisements en grappes : fer, charbon, argile, sel, pierre, argent (montagne), pierres précieuses (montagne et colline), diamants (rares : montagne et certaines îles), fer céleste (uniquement la case d'un cratère).
 - `landmass` : 0 mer, 1 continent du départ, 2+ îles. `waterBody` : plans d'eau navigables connexes (1 = océan).
-- Lieux : ~400 villages abandonnés, ~60 camps de bandits, ~30 forts, 8 capitales rivales, 20 lieux légendaires, ~15 trésors (surtout sur les îles), 5 à 8 cratères de météorite.
+- Lieux (valeurs par défaut) : 400 villages abandonnés, 60 camps de bandits, ~30 forts, 8 capitales rivales, 20 lieux légendaires, ~15 trésors (surtout sur les îles), 5 à 8 cratères de météorite.
   - Camps, forts et capitales **gardent une zone** (disque de rayon `guardRadius`) : ses cases ne s'achètent pas tant que le lieu n'est pas soumis.
-  - Au moins **une capitale sur une île** (et au plus 2). Les autres réparties sur le continent, à bonne distance du départ et les unes des autres.
+  - Au moins **une capitale sur une île** dès qu'il y en a 2 ou plus (au plus 1 sur 5). Avec une seule capitale, cette règle ne s'applique pas : elle est sur le continent. Les autres réparties sur le continent, à bonne distance du départ et les unes des autres.
   - Cratères : loin du départ, dans une zone gardée ou sur une île reculée ; **au moins 3 atteignables**.
   - Aucun lieu gardé à moins de 30 cases du départ ; un premier camp facile entre 35 et 55 cases.
 - **Départ** près du centre du continent, sur une plaine. Dans un rayon de 25 cases : forêt, plaine, prairie, colline, eau douce ou mer. Montagne à moins de 60 cases.
@@ -41,6 +42,7 @@ Le joueur hérite d'un château au centre d'un pays de 700 × 700 cases. Il ach�
 - **Autorité** : château, tour, église, manoir (et lieux soumis) rayonnent dans un rayon. L'Autorité d'une case (0..100) baisse son prix (jusqu'à `authorityMaxDiscount`). Le score d'Autorité total fait monter le rang.
 - **Routes** : posées sur des cases possédées (pont sur rivière, grand pont sur fleuve, plus chers). Un village rallié est **relié** si un chemin de routes (4 voisins) mène de sa case au château ; les ports reliés par une route maritime prolongent le réseau. Un village relié rapporte de l'or et grandit avec le temps de jeu : hameau, village, bourg, ville, cité.
 - Impôt : chaque case possédée rapporte un petit or/min selon son terrain.
+- **Peu de villages, économie jouable quand même** : l'or de chaque village est multiplié par `clamp((400 / villages)^0.5, 0.7, 2.5)`, et l'impôt des cases et les marchés suffisent à progresser sans village. Les conditions de rang en villages sont plafonnées à 60 % des villages de la carte ; celles en capitales sont une part (`needCapitalShare`) du nombre choisi.
 
 ## 4. Les débits
 
@@ -92,7 +94,7 @@ Déblocage étalé sur les 7 rangs (proposition, à affiner par la Conception) :
 
 - Trois cas : lieu gardé (camp, fort, capitale), raid, siège de capitale. **Toujours évitable** : soumission contre beaucoup d'or (`bribeCost`), ou garnison pour les raids.
 - Atteindre un lieu gardé : **par terre** (une case possédée touche sa zone) ou **par mer** (un navire de guerre sur une route ou depuis un de nos ports du même plan d'eau, à portée ; il limite le nombre de groupes débarqués).
-- À la soumission : la zone se libère, la case du lieu nous revient (tête de pont), butin en or, bonus d'Autorité. Une capitale soumise devient une cité vassale (or, Autorité). 8 capitales soumises = couronnement, puis jeu libre.
+- À la soumission : la zone se libère, la case du lieu nous revient (tête de pont), butin en or, bonus d'Autorité. Une capitale soumise devient une cité vassale (or, Autorité). **Toutes les capitales de la partie** soumises (`capitalsTotal`, 1 à 20) = couronnement, puis jeu libre.
 - **Armée** : nombre de groupes = base + plancher(min(armes, pain, vivres libres / coût par groupe)) + effets, 12 au maximum. Le joueur choisit le type de chaque groupe parmi les unités débloquées. Un groupe de cavaliers exige en plus du débit libre de chevaux. Après une bataille les effectifs remontent seuls avec le temps de jeu.
 - **6 niveaux d'armes** : 1 fer (armes), 2 cuir, 3 acier, 4 argent, 5 acier de Damas, 6 fer céleste. Chaque niveau : une recherche + un débit libre du matériau (le 6 exige fer céleste + Damas et la Forge céleste, bâtiment unique). Niveau actif = le plus haut dont toutes les conditions (et celles des niveaux inférieurs) sont remplies. Il renforce toutes les unités et change leur apparence ; le niveau 6 ajoute un effet spécial (éclat céleste) et des unités légèrement lumineuses. **Le niveau 6 est facultatif** : les capitales se prennent sans lui.
 - Bataille : temps réel avec pause active, petite carte séparée, 2 à 5 minutes, 12 groupes au plus par camp. 5 unités : lanciers (battent la cavalerie), archers (distance, fragiles), épéistes (battent les lanciers), cavaliers (rapides, battent archers et engins), engins de siège (battent les murs, lents). 3 ordres : charge, volée de flèches, repli. Pas de combat naval.
