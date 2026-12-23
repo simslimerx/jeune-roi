@@ -1,7 +1,7 @@
 /**
  * Raids : horloge en TEMPS RÉEL (jamais accélérée), effet en temps de jeu.
  *
- * Interprétations retenues (voir les constantes ci-dessous pour ce que le contrat ne fixe pas) :
+ * Interprétations retenues :
  *  - à chaque échéance, un raid ne vient qu'avec une certaine chance : effet 'raidChance',
  *    puis ce qui protège la case visée (garnisons, tours de guet, remparts) ;
  *  - tier = rang + 1, parfois + 1 : les pillards grandissent avec le royaume ;
@@ -33,11 +33,11 @@ import { aucune, compte, moins, plus } from './troupes';
 
 const non = (reason: FailReason): { ok: false; reason: FailReason } => ({ ok: false, reason });
 
-/** Chance qu'un raid évite une case couverte par une garnison présente, par une tour de guet. */
-const ECART_GARNISON = 0.5;
-const ECART_GUET = 0.3;
-/** Chance qu'une tour de guet fasse fuir seule les pillards. */
-const FUITE_GUET = 0.25;
+/** Réglages des raids. Repli provisoire, le temps que ces champs arrivent dans src/data. */
+function reglages(jeu: Jeu): { garnison: number; guet: number; fuite: number } {
+  const b = jeu.bal;
+  return { garnison: b.raidGarrisonAvoid ?? 0.5, guet: b.raidWatchAvoid ?? 0.3, fuite: b.raidWatchRepel ?? 0.25 };
+}
 
 const dist2 = (a: number, b: number): number => ((a % MAP_SIZE) - (b % MAP_SIZE)) ** 2 + (((a / MAP_SIZE) | 0) - ((b / MAP_SIZE) | 0)) ** 2;
 
@@ -59,8 +59,8 @@ function guet(jeu: Jeu, tile: number): boolean {
 /** Probabilité qu'un raid prévu sur cette case ait vraiment lieu. */
 export function chanceRaid(jeu: Jeu, tile: number): number {
   let p = Math.min(1, Math.max(0.05, 1 + sommeEffets(jeu, 'raidChance')));
-  if (campsAutour(jeu, tile).some((c) => occupe(jeu, c))) p *= 1 - ECART_GARNISON;
-  if (guet(jeu, tile)) p *= 1 - ECART_GUET;
+  if (campsAutour(jeu, tile).some((c) => occupe(jeu, c))) p *= 1 - reglages(jeu).garnison;
+  if (guet(jeu, tile)) p *= 1 - reglages(jeu).guet;
   const e = protegeEnceinte(jeu, tile);
   if (e) p *= 1 - jeu.bal.wallRaidReduction[e.level - 1];
   return p;
@@ -144,7 +144,7 @@ function murSuffit(jeu: Jeu, r: RaidActif): boolean {
 
 /** Chances de repousser le raid : sans combat (`fuite`), et en tout. */
 function chances(jeu: Jeu, r: RaidActif): { fuite: number; total: number } {
-  const aide = bonusLibre(jeu, 'garnison') + (guet(jeu, r.tile) ? FUITE_GUET : 0);
+  const aide = bonusLibre(jeu, 'garnison') + (guet(jeu, r.tile) ? reglages(jeu).fuite : 0);
   const seule = Math.min(0.9, jeu.bal.raidUndefendedOdds + aide);
   const { armees } = defenseursRaid(jeu, r);
   if (armees.length === 0) return { fuite: seule, total: seule };

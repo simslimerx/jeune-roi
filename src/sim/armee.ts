@@ -11,7 +11,9 @@
  *  - lits : ceux du château (`castleBeds`) et des infirmeries. Au-delà, une part des
  *    blessés succombe (`noBedDeathShare`) ;
  *  - le prix d'un lot est celui du niveau d'armes choisi au moment de l'ordre ;
- *  - changer de niveau d'armes est gratuit et immédiat. Si le bâtiment exigé disparaît,
+ *  - monter de niveau d'armes rééquipe tout le monde : on paie la différence de prix de
+ *    formation (effet 'trainCost' compris) des vivants ET des soldats en formation, sinon il
+ *    suffirait de lancer les lots au prix du bois. Descendre est gratuit et ne rembourse rien. Si le bâtiment exigé disparaît,
  *    l'armée redescend au meilleur niveau encore permis ;
  *  - un camp qui a des soldats ou un lot en route : 'occupe' ; une mission : 'occupe-mission'.
  */
@@ -174,12 +176,29 @@ function armesPermises(jeu: Jeu, d: WeaponTierDef): Result {
   return jeu.groupesTries.some((g) => g.type === b.type && g.efficacite > 0) ? { ok: true } : non('verrouille');
 }
 
+/** Or à payer pour passer l'armée à ce niveau (0 pour descendre ou rester). */
+export function prixArmes(jeu: Jeu, tier: number): number {
+  const d = defArmes(jeu, tier);
+  if (!d) return Infinity;
+  const ecart = d.trainCostMult - defArmes(jeu, jeu.armee.armes).trainCostMult;
+  if (tier <= jeu.armee.armes || ecart <= 0) return 0;
+  const or = plus(totalVivants(jeu), enFormation(jeu)).reduce((a, n, u) => a + n * jeu.data.units[UNIT_IDS[u]].trainGold, 0);
+  return Math.ceil(or * ecart * Math.max(0.1, 1 + sommeEffets(jeu, 'trainCost')) - EPS);
+}
+
 function choisirArmes(jeu: Jeu, tier: WeaponTier): Result {
   const d = defArmes(jeu, tier);
   if (!d) return non('invalide');
   const r = armesPermises(jeu, d);
   if (!r.ok) return r;
   if (jeu.armee.armes === tier) return r;
+  const prix = prixArmes(jeu, tier);
+  if (!peutPayer(jeu, prix)) return non('or');
+  if (prix > 0 && payer(jeu, prix) > 0) {
+    // Le supplément d'un lot en cours se rembourse avec lui.
+    const parOr = (d.trainCostMult - defArmes(jeu, jeu.armee.armes).trainCostMult) * Math.max(0.1, 1 + sommeEffets(jeu, 'trainCost'));
+    for (const f of jeu.armee.formations) f.paye += f.nombre * jeu.data.units[UNIT_IDS[f.unite]].trainGold * parOr;
+  }
   jeu.armee.armes = tier;
   jeu.sale.armee = true;
   annoncer(jeu, 'weaponTierChanged', { tier });
@@ -411,7 +430,7 @@ type Tenter = <T extends { ok: boolean }>(a: () => T) => T;
 export function methodesArmee(jeu: Jeu, tenter: Tenter): Pick<
   GameSim,
   | 'camps' | 'garrisons' | 'renameGarrison' | 'moveTroops' | 'unlockedUnits' | 'trainable' | 'trainCost' | 'train' | 'trainQueue'
-  | 'cancelTrain' | 'dismiss' | 'armyStatus' | 'weaponTier' | 'setWeaponTier'
+  | 'cancelTrain' | 'dismiss' | 'armyStatus' | 'weaponTier' | 'weaponTierCost' | 'setWeaponTier'
 > {
   return {
     camps: () => jeu.armee.camps.map((c) => infoCamp(jeu, c.id)),
@@ -465,6 +484,7 @@ export function methodesArmee(jeu: Jeu, tenter: Tenter): Pick<
       tier: jeu.armee.armes,
       tiers: jeu.bal.weaponTiers.map((def) => ({ def, unlocked: !def.unlock || jeu.deblocages.has(def.unlock) })),
     }),
+    weaponTierCost: (tier) => prixArmes(jeu, tier),
     setWeaponTier: (tier) => tenter(() => choisirArmes(jeu, tier)),
   };
 }

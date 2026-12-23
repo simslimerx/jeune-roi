@@ -232,6 +232,29 @@ describe('formation et entretien', () => {
     expect(recomputeAll(s)).toEqual([]);
   });
 
+  it('monter de niveau d’armes coûte la différence, lots en cours compris ; descendre est gratuit', () => {
+    const s = riche({ tout: true });
+    const caserne = poser(s, 'caserne');
+    donner(s, 1, { lancier: 50 });
+    const lot = s.train(caserne, 'lancier', 10, 1);
+    const prix = (k: number, tier: number): number => k * DATA.units.lancier.trainGold * B.weaponTiers[tier - 1].trainCostMult * (1 + s.effectSum('trainCost'));
+    const cout = s.weaponTierCost(4);
+    expect(Math.abs(cout - (prix(60, 4) - prix(60, 1)))).toBeLessThan(1);
+    const or = s.state.gold;
+    noyau(s).etat.gold = cout - 1;
+    expect(s.setWeaponTier(4)).toEqual({ ok: false, reason: 'or' });
+    noyau(s).etat.gold = or;
+    expect(s.setWeaponTier(4)).toEqual({ ok: true });
+    expect(or - s.state.gold).toBe(cout);
+    if (!lot.ok) throw new Error(lot.reason);
+    const r = s.cancelTrain(lot.id);
+    expect(r.ok && Math.abs(r.refund - prix(10, 4))).toBeLessThan(2);
+    const avant = s.state.gold;
+    expect(s.weaponTierCost(1)).toBe(0);
+    expect(s.setWeaponTier(1)).toEqual({ ok: true });
+    expect(s.state.gold).toBe(avant);
+  });
+
   it('change de niveau d’armes : déblocage, bâtiment exigé, unités permises', () => {
     const s = riche();
     expect(s.setWeaponTier(2)).toEqual({ ok: false, reason: 'verrouille' });
