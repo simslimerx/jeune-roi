@@ -115,7 +115,8 @@ function soudoyer(jeu: Jeu, siteId: number): Result {
   if (!peutPayer(jeu, prix)) return non('or');
   payer(jeu, prix);
   jeu.stats.lieuxSoudoyes++;
-  rapporter(jeu, { kind: 'soumission', siteId, tile: caseLieu(s), victory: true, loot: soumettre(jeu, s) });
+  const enemyWeaponTier = defense(jeu, s).weaponTier;
+  rapporter(jeu, { kind: 'soumission', enemyWeaponTier, siteId, tile: caseLieu(s), victory: true, loot: soumettre(jeu, s) });
   return { ok: true };
 }
 

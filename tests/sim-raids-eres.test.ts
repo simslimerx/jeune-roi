@@ -135,7 +135,7 @@ describe('raids', () => {
     s.advance(500, 500); // l'écran de bataille est ouvert : le raid attend
     expect(s.pendingRaid()).not.toBeNull();
     const rap = s.applyBattleResult(p.setup, { victory: true, playerLosses: [de({ lancier: 5 })], enemyLosses: p.setup.enemy.troops, heroDown: false, durationSec: 60, retreated: false });
-    expect(rap).toMatchObject({ kind: 'raid', victory: true, garrisons: [1] });
+    expect(rap).toMatchObject({ enemyWeaponTier: p.setup.enemyWeaponTier, kind: 'raid', victory: true, garrisons: [1] });
     expect(compte(rap.dead) + compte(rap.wounded)).toBe(5);
     expect(s.pendingRaid()).toBeNull();
     attendre(s);
@@ -264,6 +264,7 @@ describe('Ères', () => {
     const d = s.prepareAssault({ kind: 'site', siteId: capitales[0] });
     expect(d.ok).toBe(false);
     for (const id of capitales) prendre(s, id);
+    expect(s.reports()[0].enemyWeaponTier).toBe(DATA.eras[0].enemyWeaponTier);
     expect(fin).toEqual([{ era: 1, def: DATA.eras[0] }]);
     expect(s.effectSum(effet.kind)).toBeCloseTo(avant + effet.value);
     expect(s.eraStatus()).toMatchObject({ era: 1, remainingInEra: 0, activeCapitals: 0, canStart: true });

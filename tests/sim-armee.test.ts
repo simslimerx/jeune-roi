@@ -345,7 +345,7 @@ describe('missions', () => {
     const r = s.autoAssault(site(campFacile));
     if (!r.ok) throw new Error(r.reason);
     const w = Math.round(10 * B.woundedShare.victoire);
-    expect(r.report).toMatchObject({ kind: 'attaque', victory: true, garrisons: [1, 2], dead: de({ lancier: 10 - w, archer: 10 - w }), wounded: de({ lancier: w, archer: w }), loot: B.lootGold.camp * campFacile.tier });
+    expect(r.report).toMatchObject({ kind: 'attaque', victory: true, enemyWeaponTier: B.siteWeaponTier[campFacile.tier - 1], garrisons: [1, 2], dead: de({ lancier: 10 - w, archer: 10 - w }), wounded: de({ lancier: w, archer: w }), loot: B.lootGold.camp * campFacile.tier });
     expect(r.report.heroXp).toBeGreaterThan(0);
     expect(s.state.gold - or).toBeGreaterThanOrEqual(r.report.loot);
     expect(s.state.siteState[campFacile.id]).toBe(SiteState.Acquis);
@@ -415,6 +415,7 @@ describe('missions', () => {
       envoyer(s, 'espionnage', [1], site(campFacile));
       const [r] = s.reports();
       expect(r.kind).toBe('espionnage');
+      expect(r.enemyWeaponTier).toBe(r.victory ? B.siteWeaponTier[campFacile.tier - 1] : undefined);
       if (r.victory) {
         vus++;
         expect(r.intel).toMatchObject({ siteId: campFacile.id, loot: B.lootGold.camp * campFacile.tier, weaponTier: B.siteWeaponTier[campFacile.tier - 1] });
@@ -585,7 +586,7 @@ describe('soumission contre de l’or', () => {
     const gains = suivre(s, 'objectiveDone');
     expect(s.bribeSite(campFacile.id)).toEqual({ ok: true });
     expect(or - s.state.gold).toBe(prix - B.lootGold.camp * campFacile.tier - gains.reduce((a, g) => a + g.rewardGold, 0));
-    expect(s.reports()[0]).toMatchObject({ kind: 'soumission', siteId: campFacile.id, victory: true });
+    expect(s.reports()[0]).toMatchObject({ kind: 'soumission', enemyWeaponTier: B.siteWeaponTier[campFacile.tier - 1], siteId: campFacile.id, victory: true });
     expect(s.state.siteState[campFacile.id]).toBe(SiteState.Acquis);
     expect(s.summary().sitesBribed).toBe(1);
     expect(s.bribeSite(campFacile.id)).toEqual({ ok: false, reason: 'invalide' });

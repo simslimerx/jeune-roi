@@ -179,7 +179,7 @@ function reglerSeul(jeu: Jeu, r: RaidActif): Report {
 /** Fin d'un raid, jouée ou automatique. */
 export function appliquerRaid(jeu: Jeu, setup: BattleSetup, res: BattleResult, combat = true): Report {
   const r = jeu.armee.raids.actif;
-  if (!r) return rapporter(jeu, { kind: 'raid', tile: 0, victory: res.victory, read: true });
+  if (!r) return rapporter(jeu, { kind: 'raid', tile: 0, victory: res.victory, enemyWeaponTier: setup.enemyWeaponTier, read: true });
   jeu.armee.raids.actif = null;
   let sent = aucune();
   let dead = aucune();
@@ -224,7 +224,7 @@ export function appliquerRaid(jeu: Jeu, setup: BattleSetup, res: BattleResult, c
   annoncer(jeu, 'raidResolved', { id: r.id, repelled: res.victory, tile: r.tile });
   return rapporter(jeu, {
     kind: 'raid', tile: r.tile, victory: res.victory, garrisons: [...new Set((r.engages ?? []).map((x) => x.garnisonId))], sent, dead, wounded,
-    enemyBefore: [...setup.enemy.troops], enemyLost: pertesValides(res.enemyLosses, setup.enemy.troops), heroXp,
+    enemyBefore: [...setup.enemy.troops], enemyLost: pertesValides(res.enemyLosses, setup.enemy.troops), enemyWeaponTier: setup.enemyWeaponTier, heroXp,
   });
 }
 

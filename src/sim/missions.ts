@@ -250,7 +250,8 @@ function espionner(jeu: Jeu, m: MissionInterne, g: Garnison, siteId: number): vo
   }
   rapporter(jeu, {
     kind: 'espionnage', siteId, tile: caseLieu(s), victory: reussi, garrisons: [g.id], sent, dead: morts, wounded: blesses,
-    enemyBefore: reussi ? d.troops : aucune(), intel: jeu.armee.renseignements[siteId] && reussi ? { ...jeu.armee.renseignements[siteId] } : null,
+    // Éclaireurs repérés : le rapport ne révèle rien de la défense.
+    enemyBefore: reussi ? d.troops : aucune(), ...(reussi ? { enemyWeaponTier: d.weaponTier } : {}), intel: jeu.armee.renseignements[siteId] && reussi ? { ...jeu.armee.renseignements[siteId] } : null,
   });
   rentrer(jeu, m);
 }
@@ -356,7 +357,7 @@ function appliquerAssaut(jeu: Jeu, setup: BattleSetup, r: BattleResult): Report 
   for (const m of l) rentrer(jeu, m);
   return rapporter(jeu, {
     kind, siteId: s.id, tile: caseLieu(s), victory: victoire, garrisons: l.map((m) => m.garnisonId), sent, dead, wounded,
-    enemyBefore: [...setup.enemy.troops], enemyLost, loot, heroXp, itemId,
+    enemyBefore: [...setup.enemy.troops], enemyLost, enemyWeaponTier: setup.enemyWeaponTier, loot, heroXp, itemId,
   });
 }
 
