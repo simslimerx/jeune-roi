@@ -279,7 +279,7 @@ export interface ResourceDef {
   /** Rang (0..6) auquel la ressource apparaît dans l'interface. */
   unlockRank: number;
   raw: boolean;
-  /** Groupe d'affichage : l'interface replie les 31 ressources par catégorie. */
+  /** Groupe d'affichage : l'interface replie les 32 ressources par catégorie. */
   category: ResCategory;
 }
 
@@ -984,7 +984,7 @@ export interface BalanceConfig {
   /** Soumission contre de l'or : coût par tier, par type de lieu gardé. */
   bribeCost: { camp: number; fort: number; capitale: number };
   bribeTierPow: number;
-  /** Les 5 niveaux d'armes. */
+  /** Les 7 niveaux d'armes. */
   weaponTiers: WeaponTierDef[];
   /**
    * Bonus tirés d'un débit LIBRE (condition, non consommé) : valeur = min(max, libre × perUnit).
