@@ -1641,18 +1641,21 @@ export interface ArtAtlas {
  * Fourni par src/art/ (`export const ART: ArtApi`). Tout est dessiné par code.
  *
  * Clés de l'atlas et de svg() :
- *   't.<terrain>.<v>'   tuile de terrain, terrain = 0..9, v = 0..3 (variantes), carrée, bord à bord
+ *   't.<terrain>.<v>'   tuile de terrain, terrain = 0..10, v = 0..3 (variantes), carrée, bord à bord
  *   'd.<deposit>'       marque de gisement 1..9, fond transparent, posée sur la tuile
  *   'b.<id>'            bâtiment (id de BuildingDef), fond transparent
  *   'b.<id>@<n>'        le même bâtiment au niveau n >= 2 (plus grand, plus riche) ; absent => 'b.<id>' avec un insigne de niveau
  *   'b.<id>.<n>'        image d'animation n = 0..k d'un bâtiment animé (facultatif)
- *   's.<kind>.<etat>'   lieu : kind = village|camp|fort|capitale|legende|tresor|cratere ; etat = 0 (neutre/hostile) | 1 (à nous)
+ *   's.<kind>.<etat>'   lieu : kind = camp|fort|capitale|legende|tresor|cratere ; etat = 0 (neutre/hostile) | 1 (à nous / soumis).
+ *                       Bannière neutre : le rendu ajoute un fanion teinté avec realmColor pour forts et capitales.
+ *   's.village.0'       village abandonné ;
  *   's.village.<1..5>'  village rallié selon son niveau
  *   'u.<unit>.<camp>.<n>' unité de bataille, camp = 0 joueur | 1 ennemi, n = niveau d'armes 1..7 (1 bois ... 7 céleste : légèrement lumineux)
  *   'n.<ship>'          bateau vu du dessus (barque, marchand, guerre), proue vers l'est
  *   'i.<nom>'           icône : 'i.or', 'i.<ResKey>', 'i.autorite', 'i.route', 'i.<branche>'...
  *   'w.<niveau>.<masque>' rempart niveau 1..3, masque 0..15 des voisins murés (N=1, E=2, S=4, O=8) : droit, coin, extrémité, té, croix
- *   'w.<niveau>.porte.<h|v>' porte (passage horizontal ou vertical) ; 'w.<niveau>.tour' tour de rempart
+ *   'w.<niveau>.porte.<h|v>' porte : h = la route passe d'ouest en est dans un mur nord-sud, v = l'inverse (l'image contient ses deux bras de mur)
+ *   'w.<niveau>.tour'   tour de rempart, sans masque : le rendu dessine d'abord 'w.<niveau>.<masque>' puis la tour par-dessus
  *   'w.garde.<unit>'    petit soldat posté sur le mur (lancier, archer, epeiste)
  *   'h.roi'             le héros (le jeune roi) ; 'h.<itemId>' objet du héros ; 'x.troupe' pion de troupe en marche sur la carte
  *   'r.<niveau>.<masque>' route niveau 1..3 (chemin de terre, route de pierre, voie royale), masque 0..15 des voisins reliés (N=1, E=2, S=4, O=8)

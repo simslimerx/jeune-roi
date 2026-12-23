@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Le Jeune Roi : planche de style</title>
+    <style>
+      body { margin: 0; background: #f0dfb4; color: #2a1a10; font-family: Georgia, 'Times New Roman', serif; }
+      main { max-width: 1200px; margin: 0 auto; padding: 16px; }
+      h1 { margin: 0 0 8px; font-size: 2rem; }
+      h2 { margin: 28px 0 4px; font-size: 1.35rem; border-bottom: 2px solid #b07d1c; }
+      p { margin: 6px 0 10px; }
+      img, canvas { display: block; }
+      .defile { overflow-x: auto; }
+      .rang { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
+      .terrains, .objets, .murs { display: grid; grid-template-columns: repeat(auto-fill, minmax(276px, 1fr)); gap: 14px; }
+      .carte { background: #f8ecca; border: 1px solid #c9ab6e; border-radius: 6px; padding: 8px; min-width: 0; }
+      .carte .rang { gap: 4px; }
+      .pose { position: relative; display: inline-block; }
+      .murs { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+      .pastilles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+      .pastille { display: flex; align-items: center; gap: 8px; }
+      .pastille i { width: 34px; height: 26px; border: 1px solid #2a1a10; border-radius: 4px; flex: none; }
+      .plat { width: 340px; image-rendering: pixelated; }
+      .icones { padding: 8px; border-radius: 6px; }
+      .icones.clair { background: #f8ecca; }
+      .icones.sombre { background: #2b2118; }
+      .atlas { max-width: 100%; background: #b9a888; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Planche de style</h1>
+      <div id="planche"></div>
+    </main>
+    <script type="module" src="/src/art/planche.ts"></script>
+  </body>
+</html>
