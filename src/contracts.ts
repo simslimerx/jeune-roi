@@ -992,6 +992,10 @@ export interface BalanceConfig {
   /** Vaut partout : chance qu'un raid échoue de lui-même quand aucun défenseur ne protège la case (les tours de guet et les armes en bois libres s'y ajoutent). */
   raidUndefendedOdds: number;
   noBedDeathShare: number;
+  /** Facultatifs (valeurs par défaut 0,5 / 0,3 / 0,25) : chance qu'un raid évite une case protégée par une garnison, par une tour de guet ; chance qu'une tour de guet fasse fuir les pillards. */
+  raidGarrisonAvoid?: number;
+  raidWatchAvoid?: number;
+  raidWatchRepel?: number;
   /** Lits de blessés offerts par le château. */
   castleBeds: number;
   /** Ères en mode auto : secondes de jeu entre la fin d'une Ère et la suivante. */
@@ -1553,6 +1557,8 @@ export interface GameSim {
   };
   /** Niveau d'armes choisi, et pour chaque niveau : débloqué ? */
   weaponTier(): { tier: WeaponTier; tiers: { def: WeaponTierDef; unlocked: boolean }[] };
+  /** Or à payer pour passer toute l'armée à ce niveau (différence de coût de formation par soldat vivant) ; 0 pour descendre. */
+  weaponTierCost(tier: WeaponTier): number;
   setWeaponTier(tier: WeaponTier): Result;
 
   // Missions
