@@ -25,7 +25,7 @@ export default defineConfig({
     rollupOptions: {
       // Pages publiées : le jeu, le catalogue illustré, la planche de style.
       input: Object.fromEntries(
-        ['index', 'jeu', 'carte', 'catalogue', 'planche', 'bataille']
+        ['index', 'jeu', 'carte', 'catalogue', 'planche', 'bataille', 'son']
           .filter((n) => existsSync(new URL(`./${n}.html`, import.meta.url)))
           .map((n) => [n, new URL(`./${n}.html`, import.meta.url).pathname]),
       ),
