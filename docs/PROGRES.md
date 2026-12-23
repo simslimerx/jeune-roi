@@ -26,16 +26,18 @@ Branche de travail : `claude/wonderful-wozniak-kkotpj`, fusionnée dans `main` �
 
 ### Étape 2 : cœur du jeu (en cours)
 - [x] Simulation phase 1 (cases, bâtiments, débits, Population, progression, sauvegarde, triche)
-- [ ] Interface jouable (`src/ui`, `jeu.html`) : agent en cours
-- [ ] Bascule : index.html = le jeu, la visionneuse devient carte.html
+- [x] Interface jouable (`src/ui`) : nouvelle partie, cases, construction, sauvegardes, triche, PWA
+- [x] Bascule faite : index.html = le jeu, la visionneuse est carte.html
 
 ### Étape 3 : économie complète (en cours)
 - [x] Simulation phase 2 (routes, villages, entrepôts, navigation, remparts)
-- [ ] Panneaux d'interface correspondants
+- [x] Panneaux d'interface : routes, entrepôts et livre des recettes, remparts, ports
 
 ### Étape 4 : batailles (en cours)
-- [ ] Simulation phase 3 (armée, missions, lieux, raids, Ères) : agent en cours
-- [ ] Écran de bataille (`src/battle`, `bataille.html`) : agent en cours
+- [x] Simulation phase 3 (armée, missions, lieux, raids, héros, Ères), vrai moteur branché
+- [x] Écran de bataille (`src/battle`, démo `bataille.html`) ; corrections d'équilibre en cours (découpage en garnisons, murs des capitales)
+- [ ] Interface de l'armée (place d'armes, missions, rapports, héros, raids, couronnement, Ères) : agent en cours
+- [x] Son (`src/audio`, démo `son.html`) : livré, jamais écouté
 
 ### Étapes 5 et 6 : à faire (son, tutoriel complet, équilibrage par robot)
 
@@ -87,3 +89,4 @@ Branche de travail : `claude/wonderful-wozniak-kkotpj`, fusionnée dans `main` �
 ## Simulation phase 3 (livrée, commitée)
 - Armée, garnisons, formation, entretien, missions, espionnage, rapports, héros, raids, soumission, Ères, Souverain du monde. 225 tests. Robot : couronnement atteint sur 3 mondes (1, 8 et 20 capitales), avec batailles (résolveur simple) et sans aucune bataille.
 - À faire : brancher `src/battle` (deps.battle), reporter dans `BalanceConfig` les constantes restées dans le code (expérience du héros, délais et chances de raid, or et Autorité des lieux soumis, délai entre Ères), et rééquilibrer « se battre » contre « payer » (soldat trop bon marché en fin de partie).
+- **v0.2.0** (commit f73edc2) : PREMIÈRE VERSION JOUABLE. Le jeu à l'adresse principale ; pages `carte.html`, `catalogue.html`, `planche.html`, `bataille.html`, `son.html`. 297 tests. Vérifié en ligne en profil téléphone : écran titre, Jouer, partie lancée, les 5 autres pages, aucune erreur de console. Armée encore grisée dans l'interface.
